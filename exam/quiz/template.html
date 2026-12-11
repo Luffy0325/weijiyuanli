@@ -55,6 +55,19 @@
       margin-bottom: 14px;
     }
 
+    .topbar-head {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .brand {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
     .brand h1 {
       margin: 0;
       font-size: 1.35rem;
@@ -74,6 +87,50 @@
       align-items: center;
       gap: 8px;
     }
+
+    .set-switcher {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+
+    .set-choice {
+      min-height: 44px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      text-align: left;
+    }
+
+    .set-choice[aria-pressed="true"] {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-hover);
+    }
+
+    .sync-notice {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border: 1px solid var(--danger-border);
+      border-radius: 8px;
+      background: var(--danger-bg);
+      overflow-wrap: anywhere;
+    }
+
+    .sync-notice p { margin: 0 0 8px; }
+    .source-box {
+      padding: 10px 12px;
+      border-left: 3px solid var(--primary);
+      background: var(--surface);
+      overflow-wrap: anywhere;
+    }
+    .source-path { margin-top: 4px; color: var(--text-muted); }
+    .source-path strong { color: var(--primary-hover); }
+    :is(button, select, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    dialog.modal { border: 0; color: var(--text); }
+    dialog.modal::backdrop { background: rgba(15, 23, 42, 0.45); }
+    #actionDialog { max-width: min(460px, calc(100% - 32px)); }
+    #statsModal { max-width: min(780px, calc(100% - 24px)); }
 
     .stat-pill {
       background: var(--surface);
@@ -492,21 +549,6 @@
     }
 
     /* Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 100;
-    }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
     .modal {
       background: var(--surface);
       border-radius: var(--radius);
@@ -591,6 +633,13 @@
       border-color: #86efac;
     }
 
+    #syncModeBadge {
+      white-space: nowrap;
+      flex-shrink: 0;
+      width: 14em;
+      justify-content: center;
+    }
+
     .del-btn {
       border: 1px solid #fecaca;
       background: #fff;
@@ -638,31 +687,54 @@
     }
 
     @media (max-width: 640px) {
+      #syncModeBadge { font-size: 0.75rem; padding-inline: 6px; }
       .card { padding: 16px; }
       .q-progress { margin-left: 0; width: 100%; }
       .stats-table th:nth-child(4), .stats-table td:nth-child(4) { display: none; }
+    }
+    @media (max-width: 480px) {
+      #statsModal { padding: 14px 10px; }
+      #statsModal .modal-head { flex-wrap: wrap; gap: 8px; }
+      .stats-table th, .stats-table td { padding: 8px 4px; }
+      .bar-wrap { width: 44px; }
+      .set-choice { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .opt-btn { transition: none; }
     }
   </style>
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="brand">
-        <h1>STM32 微机原理交互刷题系统</h1>
-        <div class="subtitle" id="metaSubtitle">全 8 章复习考纲 + 5 套模拟卷客观题融合库</div>
+      <div class="topbar-head">
+        <div class="brand">
+          <h1>STM32 微机原理交互刷题系统</h1>
+          <div class="subtitle" id="metaSubtitle"></div>
+        </div>
+        <span class="mode-pill" id="syncModeBadge" role="status">正在读取存档</span>
       </div>
+      <div class="set-switcher" id="topSetSwitcher" role="group" aria-label="切换套题"></div>
       <div class="top-actions">
-        <span class="mode-pill" id="syncModeBadge" title="双击 启动刷题(支持删题同步).bat 启动本地服务后可实现删题直接改写 Markdown 题库">○ 离线模式（仅本地屏蔽）</span>
         <span class="stat-pill" id="globalSummary">总题数 <strong>0</strong> · 已刷 <strong>0</strong> · 错题 <strong>0</strong></span>
         <button class="btn" id="openStatsBtn" type="button">薄弱统计</button>
         <button class="btn" id="exportProgressBtn" type="button" title="导出刷题进度 JSON（可用于将旧 file:// 离线记录迁入同步版）">导出进度</button>
-        <button class="btn" id="importProgressBtn" type="button" title="导入之前导出的进度 JSON（自动按题号和题干指纹继承合并）">导入进度</button>
+        <button class="btn" id="importProgressBtn" type="button">导入进度</button>
         <input type="file" id="importFileInput" accept=".json,application/json" style="display:none" />
-        <button class="btn btn-ghost-danger" id="resetProgressBtn" type="button">重置进度</button>
+        <button class="btn btn-ghost-danger" id="resetProgressBtn" type="button">重置当前套题</button>
+        <button class="btn btn-ghost-danger" id="resetAllBtn" type="button">重置全部套题</button>
       </div>
     </header>
 
-    <section class="controls-card">
+    <section class="sync-notice hidden" id="syncNotice" aria-label="存档同步操作">
+      <p id="syncMessage" role="alert"></p>
+      <div class="control-row">
+        <button class="btn" id="retrySyncBtn" type="button">重新拉取并合并</button>
+        <button class="btn btn-ghost-danger hidden" id="overwriteSyncBtn" type="button">以本地记录覆盖</button>
+      </div>
+    </section>
+
+    <section class="controls-card hidden" id="practiceControls">
       <div class="control-row">
         <label class="field">
           <span>章节</span>
@@ -693,14 +765,24 @@
           <input type="checkbox" id="hideBlankToggle" />
           <span>原填空先遮选项</span>
         </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="shuffleToggle" checked />
+          <span>乱序选项</span>
+        </label>
         <div class="spacer"></div>
         <button class="btn btn-primary" id="newRoundBtn" type="button">重新抽题</button>
       </div>
     </section>
 
-    <main id="questionView" class="card">
+    <section id="overview" class="card empty-state">
+      <p id="overviewText">正在读取进度…</p>
+      <button class="btn btn-primary hidden" id="startBtn" type="button">开始练习</button>
+    </section>
+
+    <main id="questionView" class="card hidden">
       <div class="q-meta">
         <span class="q-id" id="qId">CH01-001</span>
+        <span class="q-chap" id="qSet"></span>
         <span class="q-chap" id="qChap">第1章</span>
         <span id="qTags" style="display:inline-flex;gap:6px;flex-wrap:wrap;"></span>
         <button class="star-btn" id="starBtn" type="button">☆ 收藏</button>
@@ -730,9 +812,9 @@
           <span class="explain-label">正确答案：</span>
           <span id="correctAnswerText"></span>
         </div>
-        <div class="explain-row">
-          <span class="explain-label">知识点来源：</span>
-          <span id="sourceText"></span>
+        <div class="explain-row source-box">
+          <strong>讲义出处</strong> <code class="inline">notes/review/</code>
+          <div id="sourceText"></div>
         </div>
         <div class="explain-row">
           <span class="explain-label">详细解析：</span>
@@ -768,15 +850,16 @@
   </div>
 
   <!-- Chapter Stats Modal -->
-  <div class="modal-backdrop" id="statsModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+  <dialog class="modal" id="statsModal" aria-labelledby="statsTitle">
       <div class="modal-head">
-        <h2 id="statsTitle">各章薄弱点统计（点击某章直接开始专练）</h2>
+        <h2 id="statsTitle">各章薄弱点统计</h2>
         <div style="display:flex;gap:8px;align-items:center;">
           <button class="btn btn-sm hidden" id="restoreHiddenBtn" type="button">恢复本地屏蔽 (0)</button>
           <button class="btn btn-sm" id="closeStatsBtn" type="button">关闭</button>
         </div>
       </div>
+      <div class="set-switcher" id="statsSetSwitcher" role="group" aria-label="切换统计套题"></div>
+      <div id="tagSummary" class="control-row" style="margin:10px 0;"></div>
       <table class="stats-table">
         <thead>
           <tr>
@@ -789,155 +872,308 @@
         </thead>
         <tbody id="statsBody"></tbody>
       </table>
-    </div>
-  </div>
+  </dialog>
+
+  <dialog class="modal" id="actionDialog" aria-labelledby="actionTitle" aria-describedby="actionMessage">
+    <div class="modal-head"><h2 id="actionTitle"></h2></div>
+    <p id="actionMessage"></p>
+    <form method="dialog" class="control-row">
+      <button class="btn" value="cancel" autofocus>取消</button>
+      <button class="btn btn-primary hidden" id="mergeActionBtn" value="merge">合并记录</button>
+      <button class="btn btn-ghost-danger" id="confirmActionBtn" value="confirm">确认</button>
+    </form>
+  </dialog>
 
   <div class="toast-bar hidden" id="toastBar">
-    <span id="toastText"></span>
+    <span id="toastText" role="status"></span>
     <button class="toast-btn hidden" id="toastUndoBtn" type="button">撤销恢复</button>
   </div>
 
   <script>
-    const QUIZ_DATA = __QUIZ_DATA_PLACEHOLDER__;
     const STORAGE_KEY = "stm32_quiz_v1";
+    const httpMode = /^https?:$/.test(location.protocol);
+    const data = (() => {
+      try {
+        return __QUIZ_DATA_PLACEHOLDER__;
+      } catch (err) {
+        if (!(err instanceof ReferenceError)) throw err;
+        return {};
+      }
+    })();
+    const sets = data.sets || [{
+      id: "set1", name: "套题一 · 进阶综合", subtitle: "",
+      chapters: data.chapters || [], questions: data.questions || []
+    }];
+    const defaultSet = sets.find(set => set.id === (data.meta || {}).defaultSet) || sets[0];
+    const knownSetIds = [...new Set(["set1", "set2", ...sets.map(set => set.id)])];
+    const keys = ["A", "B", "C", "D"];
+    const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    const union = (a, b) => [...new Set([...a, ...b])];
+    const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+    const setFields = ["attempted", "byFp", "wrongIds", "starIds", "hiddenIds", "deletedIds", "session"];
 
-    const DEFAULT_STATE = {
-      attempted: {},
-      wrongIds: [],
-      starIds: [],
-      hiddenIds: [],
-      byFp: {},
-      hideBlankOptions: false
-    };
+    function records(value) {
+      const entries = object(value) ? Object.entries(value).filter(([, record]) => object(record)) : [];
+      return Object.assign(Object.create(null), Object.fromEntries(entries.map(([id, record]) => [id, {
+        ...record, attempts: Number(record.attempts || 0), wrongCount: Number(record.wrongCount || 0)
+      }])));
+    }
 
-    function normalizeState(parsed) {
-      if (!parsed || typeof parsed !== "object") return structuredCloneCompat(DEFAULT_STATE);
+    function ids(value) {
+      return Array.isArray(value) ? [...new Set(value.map(String))] : [];
+    }
+
+    function normalizeSet(raw = {}) {
       return {
-        attempted: parsed.attempted && typeof parsed.attempted === "object" && !Array.isArray(parsed.attempted) ? parsed.attempted : {},
-        wrongIds: Array.isArray(parsed.wrongIds) ? [...new Set(parsed.wrongIds.map(String))] : [],
-        starIds: Array.isArray(parsed.starIds) ? [...new Set(parsed.starIds.map(String))] : [],
-        hiddenIds: Array.isArray(parsed.hiddenIds) ? [...new Set(parsed.hiddenIds.map(String))] : [],
-        byFp: parsed.byFp && typeof parsed.byFp === "object" && !Array.isArray(parsed.byFp) ? parsed.byFp : {},
-        hideBlankOptions: Boolean(parsed.hideBlankOptions)
+        attempted: records(raw.attempted),
+        wrongIds: ids(raw.wrongIds),
+        starIds: ids(raw.starIds),
+        hiddenIds: union(ids(raw.hiddenIds), ids(raw.deletedIds)),
+        byFp: records(raw.byFp),
+        ...(object(raw.session) ? { session: raw.session } : {})
       };
     }
 
-    function loadState() {
+    function normalizeState(raw = {}) {
+      const source = object(raw.sets) ? raw.sets : { set1: raw };
+      return {
+        activeSet: knownSetIds.includes(raw.activeSet) ? raw.activeSet : defaultSet.id,
+        hideBlankOptions: Boolean(raw.hideBlankOptions),
+        sets: Object.fromEntries(union(knownSetIds, Object.keys(source)).map(id => [
+          id, normalizeSet(object(source[id]) ? source[id] : {})
+        ]))
+      };
+    }
+
+    function localState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return structuredCloneCompat(DEFAULT_STATE);
-        return normalizeState(JSON.parse(raw));
-      } catch (e) {
-        return structuredCloneCompat(DEFAULT_STATE);
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return object(raw) ? raw : {};
+      } catch (err) {
+        return {};
       }
     }
 
-    function structuredCloneCompat(obj) {
-      return JSON.parse(JSON.stringify(obj));
+    function comparable(value) {
+      return JSON.stringify(value, (_, item) => object(item)
+        ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
+        : item);
     }
 
-    function hasMeaningfulState(state) {
-      if (!state) return false;
-      return (
-        Object.keys(state.attempted || {}).length > 0 ||
-        (state.wrongIds || []).length > 0 ||
-        (state.starIds || []).length > 0 ||
-        (state.hiddenIds || []).length > 0 ||
-        Object.keys(state.byFp || {}).length > 0 ||
-        Boolean(state.hideBlankOptions)
+    function meaningful(state) {
+      return state.hideBlankOptions || state.activeSet !== defaultSet.id || Object.values(state.sets).some(set =>
+        Object.keys(set.attempted).length || Object.keys(set.byFp).length ||
+        set.wrongIds.length || set.starIds.length || set.hiddenIds.length || set.session
       );
     }
 
-    async function pushProgressRemote(state) {
-      if (!syncMode || typeof fetch !== "function") return;
-      try {
-        await fetch("/api/progress", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ state }),
-          keepalive: true
-        });
-      } catch (e) {
-        // Ignore transient server disconnect errors while keeping localStorage intact
-      }
-    }
-
-    function saveState(opts = {}) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-      } catch (e) {
-        // Ignore quota / private browsing errors
-      }
-      if (syncMode && !opts.skipRemote) {
-        pushProgressRemote(appState);
-      }
-    }
-
-    let appState = loadState();
+    const stored = localState();
+    let appState = normalizeState(object(stored.state) ? stored.state : stored);
+    let quizSet = defaultSet;
+    let progress = appState.sets[quizSet.id];
     let syncMode = false;
-    let toastTimer = null;
-    let lastDeletedRecord = null; // { q, index, wasSync }
+    let revision = typeof stored.baseRevision === "string" ? stored.baseRevision : undefined;
+    let ready = false;
+    let pulling = false;
+    let remoteError = null;
+    let localSaved = true;
+    let dirty = Boolean(stored.pendingSync || (!own(stored, "state") && meaningful(appState)));
+    const pendingReplace = new Map(ids(stored.replaceSets).filter(id => own(appState.sets, id)).map(id => [id, 0]));
+    let changeVersion = 0;
+    let inFlightVersion = -1;
+    let beaconVersion = -1;
+    let saveTimer;
+    let toastTimer;
+    const lastDeletes = new Map();
+    let mutatingQuestion = false;
     let roundQueue = [];
     let roundIndex = 0;
-    let roundAnswers = []; // { q, chosenKey, correctKey, isCorrect }
-    let currentDraw = null; // { q, displayedOptions: [{displayKey, origKey, text}], correctDisplayKey, answered, optionsRevealed, undoKeep }
+    let roundAnswers = [];
+    let currentDraw = null;
+    let hasRound = false;
+    let action = null;
 
-    const el = {
-      metaSubtitle: document.getElementById("metaSubtitle"),
-      syncModeBadge: document.getElementById("syncModeBadge"),
-      globalSummary: document.getElementById("globalSummary"),
-      chapterFilter: document.getElementById("chapterFilter"),
-      statusFilter: document.getElementById("statusFilter"),
-      modeSelect: document.getElementById("modeSelect"),
-      hideBlankToggle: document.getElementById("hideBlankToggle"),
-      newRoundBtn: document.getElementById("newRoundBtn"),
-      openStatsBtn: document.getElementById("openStatsBtn"),
-      exportProgressBtn: document.getElementById("exportProgressBtn"),
-      importProgressBtn: document.getElementById("importProgressBtn"),
-      importFileInput: document.getElementById("importFileInput"),
-      resetProgressBtn: document.getElementById("resetProgressBtn"),
+    const el = Object.fromEntries([
+      "metaSubtitle", "syncModeBadge", "globalSummary", "topSetSwitcher", "statsSetSwitcher", "tagSummary",
+      "syncNotice", "syncMessage", "retrySyncBtn", "overwriteSyncBtn", "practiceControls", "overview",
+      "overviewText", "startBtn", "chapterFilter", "statusFilter", "modeSelect", "hideBlankToggle",
+      "shuffleToggle", "newRoundBtn", "openStatsBtn", "exportProgressBtn", "importProgressBtn",
+      "importFileInput", "resetProgressBtn", "resetAllBtn", "questionView", "summaryView", "emptyView",
+      "emptyMsg", "resetFiltersBtn", "qId", "qSet", "qChap", "qTags", "starBtn", "deleteBtn", "qProgress",
+      "qStem", "blankCover", "revealOptionsBtn", "optionsWrap", "explainBox", "resultBadge", "wrongAddedBadge",
+      "wrongRemovedWrap", "keepWrongBtn", "correctAnswerText", "sourceText", "explainText", "nextBtn",
+      "summaryScore", "summaryDetail", "summaryRetryAllBtn", "summaryRetryWrongBtn", "summaryWrongList",
+      "statsModal", "restoreHiddenBtn", "closeStatsBtn", "statsBody", "toastBar", "toastText", "toastUndoBtn",
+      "actionDialog", "actionTitle", "actionMessage", "mergeActionBtn", "confirmActionBtn"
+    ].map(id => [id, document.getElementById(id)]));
 
-      questionView: document.getElementById("questionView"),
-      summaryView: document.getElementById("summaryView"),
-      emptyView: document.getElementById("emptyView"),
-      emptyMsg: document.getElementById("emptyMsg"),
-      resetFiltersBtn: document.getElementById("resetFiltersBtn"),
+    function ask(title, message, confirmLabel, onConfirm, onMerge = null) {
+      if (action) return;
+      el.actionTitle.textContent = title;
+      el.actionMessage.textContent = message;
+      el.confirmActionBtn.textContent = confirmLabel;
+      el.mergeActionBtn.classList.toggle("hidden", !onMerge);
+      action = { confirm: onConfirm, merge: onMerge };
+      el.actionDialog.returnValue = "cancel";
+      el.actionDialog.showModal();
+    }
 
-      qId: document.getElementById("qId"),
-      qChap: document.getElementById("qChap"),
-      qTags: document.getElementById("qTags"),
-      starBtn: document.getElementById("starBtn"),
-      deleteBtn: document.getElementById("deleteBtn"),
-      qProgress: document.getElementById("qProgress"),
-      qStem: document.getElementById("qStem"),
-      blankCover: document.getElementById("blankCover"),
-      revealOptionsBtn: document.getElementById("revealOptionsBtn"),
-      optionsWrap: document.getElementById("optionsWrap"),
+    function writeLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          version: 3, state: appState, baseRevision: revision,
+          pendingSync: httpMode && dirty, replaceSets: [...pendingReplace.keys()]
+        }));
+        localSaved = true;
+      } catch (err) {
+        localSaved = false;
+      }
+    }
 
-      explainBox: document.getElementById("explainBox"),
-      resultBadge: document.getElementById("resultBadge"),
-      wrongAddedBadge: document.getElementById("wrongAddedBadge"),
-      wrongRemovedWrap: document.getElementById("wrongRemovedWrap"),
-      keepWrongBtn: document.getElementById("keepWrongBtn"),
-      correctAnswerText: document.getElementById("correctAnswerText"),
-      sourceText: document.getElementById("sourceText"),
-      explainText: document.getElementById("explainText"),
-      nextBtn: document.getElementById("nextBtn"),
+    function updateSaveIndicator() {
+      let text;
+      if (pulling) text = "正在读取服务端存档";
+      else if (!localSaved) text = syncMode && !dirty ? "后端已保存 · 本地失败" : "浏览器保存失败";
+      else if (remoteError) text = syncMode ? "同步失败 · 已在本地保存" : "离线 · 仅本地保存";
+      else if (!syncMode) text = "离线 · 仅本地保存";
+      else if (dirty) text = "已本地保存 · 正在同步";
+      else text = "本地与后端已同步";
+      if (el.syncModeBadge.textContent !== text) el.syncModeBadge.textContent = text;
+      el.syncModeBadge.classList.toggle("sync", syncMode && !dirty && !remoteError && !pulling && localSaved);
+      el.syncNotice.classList.toggle("hidden", !remoteError && localSaved);
+      const message = [
+        remoteError && remoteError.message,
+        !localSaved && "浏览器无法保存存档，可导出 JSON 备份。"
+      ].filter(Boolean).join(" ");
+      if (el.syncMessage.textContent !== message) el.syncMessage.textContent = message;
+      el.retrySyncBtn.classList.toggle("hidden", !remoteError);
+      el.retrySyncBtn.disabled = pulling || mutatingQuestion || inFlightVersion !== -1;
+      el.overwriteSyncBtn.classList.toggle("hidden", !remoteError || remoteError.code !== "SHRINK_GUARD");
+      el.overwriteSyncBtn.disabled = pulling || mutatingQuestion || inFlightVersion !== -1;
+    }
 
-      summaryScore: document.getElementById("summaryScore"),
-      summaryDetail: document.getElementById("summaryDetail"),
-      summaryRetryAllBtn: document.getElementById("summaryRetryAllBtn"),
-      summaryRetryWrongBtn: document.getElementById("summaryRetryWrongBtn"),
-      summaryWrongList: document.getElementById("summaryWrongList"),
+    function scheduleSave() {
+      if (!syncMode || revision === undefined || pulling || remoteError || inFlightVersion !== -1) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(pushProgress, 180);
+    }
 
-      statsModal: document.getElementById("statsModal"),
-      restoreHiddenBtn: document.getElementById("restoreHiddenBtn"),
-      closeStatsBtn: document.getElementById("closeStatsBtn"),
-      statsBody: document.getElementById("statsBody"),
-      toastBar: document.getElementById("toastBar"),
-      toastText: document.getElementById("toastText"),
-      toastUndoBtn: document.getElementById("toastUndoBtn")
-    };
+    function saveState() {
+      dirty = true;
+      changeVersion += 1;
+      writeLocal();
+      updateSaveIndicator();
+      scheduleSave();
+    }
+
+    function progressBody() {
+      return JSON.stringify({
+        state: appState, baseRevision: revision,
+        allowShrink: pendingReplace.size > 0, replaceSets: [...pendingReplace.keys()]
+      });
+    }
+
+    async function requestJSON(path, options = {}) {
+      const response = await fetch(path, options);
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        throw Object.assign(new Error(result.error || "同步请求失败（HTTP " + response.status + "）"), {
+          code: result.code, setIds: result.setIds
+        });
+      }
+      return result;
+    }
+
+    async function pushProgress({ retry = false } = {}) {
+      if (!dirty || pulling || (remoteError && !retry) || inFlightVersion !== -1) return;
+      const body = progressBody();
+      const version = changeVersion;
+      inFlightVersion = version;
+      updateSaveIndicator();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const saved = await requestJSON("/api/progress", {
+          method: "POST", body, headers: { "Content-Type": "application/json" },
+          keepalive: new Blob([body]).size <= 60000, signal: controller.signal
+        });
+        revision = saved.revision || null;
+        remoteError = null;
+        for (const [id, intent] of pendingReplace) {
+          if (intent <= version) pendingReplace.delete(id);
+        }
+        if (version === changeVersion) dirty = false;
+        writeLocal();
+      } catch (err) {
+        remoteError = err;
+      } finally {
+        clearTimeout(timeout);
+        inFlightVersion = -1;
+        updateSaveIndicator();
+        if (dirty) scheduleSave();
+      }
+    }
+
+    function flushProgress() {
+      if (!dirty) return;
+      writeLocal();
+      const conflict = remoteError && ["SHRINK_GUARD", "STALE_PROGRESS"].includes(remoteError.code);
+      if (!syncMode || revision === undefined || pulling || conflict ||
+          beaconVersion === changeVersion || inFlightVersion !== -1) return;
+      const body = progressBody();
+      if (new Blob([body]).size <= 60000 && navigator.sendBeacon && navigator.sendBeacon("/api/progress", body)) {
+        clearTimeout(saveTimer);
+        beaconVersion = changeVersion;
+      } else {
+        pushProgress({ retry: true });
+      }
+    }
+
+    async function pullProgress({ keepServer = false } = {}) {
+      if (pulling || mutatingQuestion || inFlightVersion !== -1) return;
+      clearTimeout(saveTimer);
+      pulling = true;
+      updateSaveIndicator();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const options = { cache: "no-store", signal: controller.signal };
+      try {
+        if (!syncMode) {
+          const health = await requestJSON("/api/health", options);
+          if (health.mode !== "sync" || health.version !== 3) throw new Error("当前服务不支持双套题同步");
+          syncMode = true;
+        }
+        const saved = await requestJSON("/api/progress", options);
+        const local = appState;
+        const remote = saved.state && normalizeState(saved.state);
+        const remoteSnapshot = remote && comparable(remote);
+        if (keepServer) {
+          const reported = remoteError && remoteError.setIds;
+          for (const id of Array.isArray(reported) ? reported : pendingReplace.keys()) pendingReplace.delete(id);
+        }
+        if (remote && (!dirty || keepServer || revision !== saved.revision)) {
+          appState = dirty ? mergeStates(remote, local, !keepServer, pendingReplace) : remote;
+          if (keepServer) {
+            appState.activeSet = local.activeSet;
+          }
+        }
+        reconcileAll();
+        revision = saved.revision;
+        dirty = remote ? comparable(appState) !== remoteSnapshot : meaningful(appState);
+        if (!dirty) pendingReplace.clear();
+        changeVersion += 1;
+        remoteError = null;
+        writeLocal();
+      } catch (err) {
+        remoteError = new Error("无法读取服务端存档。 " + err.message);
+      } finally {
+        clearTimeout(timeout);
+        pulling = false;
+        updateSaveIndicator();
+        if (ready) renderActiveSet();
+        if (dirty) scheduleSave();
+      }
+    }
 
     function escapeHtml(str) {
       return String(str)
@@ -953,6 +1189,15 @@
       safe = safe.replace(/`([^`]+)`/g, '<code class="inline">$1</code>');
       safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
       return safe;
+    }
+
+    function formatSource(source) {
+      return source.split(/；|\r?\n/).map(clause => {
+        const path = clause.split(">").map(segment => escapeHtml(segment.trim()));
+        return '<div class="source-path">' + (path.length > 1
+          ? "<strong>" + path.shift() + "</strong> › " + path.join(" › ")
+          : path[0]) + "</div>";
+      }).join("");
     }
 
     function renderRichMarkdown(raw) {
@@ -990,200 +1235,251 @@
       return copy;
     }
 
-    function syncFpRecordForQuestion(q) {
-      if (!q || !q.fp) return;
-      const att = appState.attempted[q.id];
-      const inWrong = appState.wrongIds.includes(q.id);
-      const inStar = appState.starIds.includes(q.id);
-      const inHidden = appState.hiddenIds.includes(q.id);
-      if (!att && !inWrong && !inStar && !inHidden) {
-        delete appState.byFp[q.fp];
-        return;
-      }
-      appState.byFp[q.fp] = {
-        lastCorrect: att ? Boolean(att.lastCorrect) : !inWrong,
-        attempts: att ? Number(att.attempts || 0) : (inWrong ? 1 : 0),
-        wrongCount: att ? Number(att.wrongCount || 0) : (inWrong ? 1 : 0),
-        wrong: inWrong,
-        star: inStar,
-        hidden: inHidden
+    function fpRecord(q, state) {
+      const att = state.attempted[q.id];
+      const wrong = state.wrongIds.includes(q.id);
+      const star = state.starIds.includes(q.id);
+      const hidden = state.hiddenIds.includes(q.id);
+      if (!att && !wrong && !star && !hidden) return null;
+      return {
+        lastCorrect: att ? Boolean(att.lastCorrect) : !wrong,
+        attempts: att ? Number(att.attempts || 0) : (wrong ? 1 : 0),
+        wrongCount: att ? Number(att.wrongCount || 0) : (wrong ? 1 : 0),
+        wrong, star, hidden
       };
     }
 
-    function mergeStates(primaryRaw, secondaryRaw) {
-      const a = normalizeState(primaryRaw);
-      const b = normalizeState(secondaryRaw);
-      const merged = structuredCloneCompat(DEFAULT_STATE);
+    function syncFpRecordForQuestion(q) {
+      if (!q.fp) return;
+      const record = fpRecord(q, progress);
+      if (record) progress.byFp[q.fp] = record;
+      else delete progress.byFp[q.fp];
+    }
 
-      const allAttemptIds = new Set([...Object.keys(a.attempted), ...Object.keys(b.attempted)]);
-      allAttemptIds.forEach(id => {
-        const ra = a.attempted[id];
-        const rb = b.attempted[id];
-        if (ra && rb) {
-          const attA = Number(ra.attempts || 0);
-          const attB = Number(rb.attempts || 0);
-          const pick = attB > attA ? rb : ra;
-          merged.attempted[id] = {
-            lastCorrect: Boolean(pick.lastCorrect),
-            attempts: Math.max(attA, attB),
-            wrongCount: Math.max(Number(ra.wrongCount || 0), Number(rb.wrongCount || 0))
-          };
-        } else {
-          merged.attempted[id] = structuredCloneCompat(ra || rb);
-        }
+    function mergeRecord(a, b) {
+      if (!a || !b) return { ...(a || b) };
+      const attemptsA = Number(a.attempts || 0);
+      const attemptsB = Number(b.attempts || 0);
+      return {
+        ...(attemptsB > attemptsA ? b : a),
+        attempts: Math.max(attemptsA, attemptsB),
+        wrongCount: Math.max(Number(a.wrongCount || 0), Number(b.wrongCount || 0))
+      };
+    }
+
+    function mergeSet(a, b) {
+      const merged = normalizeSet();
+      for (const id of union(Object.keys(a.attempted), Object.keys(b.attempted))) {
+        merged.attempted[id] = mergeRecord(a.attempted[id], b.attempted[id]);
+      }
+      merged.wrongIds = union(a.wrongIds, b.wrongIds).filter(id => {
+        const left = a.attempted[id];
+        const right = b.attempted[id];
+        if (!left || !right) return true;
+        return (Number(right.attempts || 0) > Number(left.attempts || 0) ? b : a).wrongIds.includes(id);
       });
-
-      const aWrong = new Set(a.wrongIds);
-      const bWrong = new Set(b.wrongIds);
-      const allWrongIds = new Set([...a.wrongIds, ...b.wrongIds]);
-      allWrongIds.forEach(id => {
-        const ra = a.attempted[id];
-        const rb = b.attempted[id];
-        if (ra && rb) {
-          const useB = Number(rb.attempts || 0) > Number(ra.attempts || 0);
-          if (useB ? bWrong.has(id) : aWrong.has(id)) merged.wrongIds.push(id);
-        } else {
-          merged.wrongIds.push(id);
-        }
-      });
-
-      merged.starIds = [...new Set([...a.starIds, ...b.starIds])];
-      merged.hiddenIds = [...new Set([...a.hiddenIds, ...b.hiddenIds])];
-
-      const allFps = new Set([...Object.keys(a.byFp), ...Object.keys(b.byFp)]);
-      allFps.forEach(fp => {
-        const fa = a.byFp[fp];
-        const fb = b.byFp[fp];
-        if (fa && fb) {
-          const attA = Number(fa.attempts || 0);
-          const attB = Number(fb.attempts || 0);
-          const pick = attB > attA ? fb : fa;
-          merged.byFp[fp] = {
-            lastCorrect: Boolean(pick.lastCorrect),
-            attempts: Math.max(attA, attB),
-            wrongCount: Math.max(Number(fa.wrongCount || 0), Number(fb.wrongCount || 0)),
-            wrong: Boolean(pick.wrong),
-            star: Boolean(fa.star || fb.star),
-            hidden: Boolean(fa.hidden || fb.hidden)
-          };
-        } else {
-          merged.byFp[fp] = structuredCloneCompat(fa || fb);
-        }
-      });
-
-      merged.hideBlankOptions = Boolean(a.hideBlankOptions || b.hideBlankOptions);
+      merged.starIds = union(a.starIds, b.starIds);
+      merged.hiddenIds = union(a.hiddenIds, b.hiddenIds);
+      for (const fp of union(Object.keys(a.byFp), Object.keys(b.byFp))) {
+        const left = a.byFp[fp];
+        const right = b.byFp[fp];
+        merged.byFp[fp] = {
+          ...mergeRecord(left, right),
+          star: Boolean((left && left.star) || (right && right.star)),
+          hidden: Boolean((left && left.hidden) || (right && right.hidden))
+        };
+      }
+      const session = a.session && b.session
+        ? (Number(b.session.updatedAt || 0) > Number(a.session.updatedAt || 0) ? b.session : a.session)
+        : (a.session || b.session);
+      if (session) merged.session = session;
       return merged;
     }
 
-    function reconcileStateByFp() {
-      let changed = false;
-      const wrongSet = new Set(appState.wrongIds);
-      const starSet = new Set(appState.starIds);
-      const hiddenSet = new Set(appState.hiddenIds);
+    function mergeStates(remote, local, preferLocal, replacements = new Set()) {
+      const result = { ...(preferLocal ? local : remote), sets: Object.create(null) };
+      for (const id of union(Object.keys(remote.sets), Object.keys(local.sets))) {
+        const a = remote.sets[id] || normalizeSet();
+        const b = local.sets[id] || normalizeSet();
+        result.sets[id] = replacements.has(id) ? b : (preferLocal ? mergeSet(b, a) : mergeSet(a, b));
+      }
+      return result;
+    }
 
-      // First pass: backfill byFp from any ID-keyed records matching current questions
-      QUIZ_DATA.questions.forEach(q => {
-        if (!q.fp) return;
-        const att = appState.attempted[q.id];
-        const hasIdRecord = Boolean(att || wrongSet.has(q.id) || starSet.has(q.id) || hiddenSet.has(q.id));
-        if (!hasIdRecord) return;
-        const existing = appState.byFp[q.fp];
-        const curAttCount = att ? Number(att.attempts || 0) : 0;
-        if (!existing || curAttCount > Number(existing.attempts || 0)) {
-          syncFpRecordForQuestion(q);
-          changed = true;
-        }
-      });
-
-      // Second pass: inherit from byFp for questions whose ID changed or has no direct ID record yet
-      QUIZ_DATA.questions.forEach(q => {
-        if (!q.fp) return;
-        const fpRec = appState.byFp[q.fp];
-        if (!fpRec) return;
-        const hasDirectAttempt = Boolean(appState.attempted[q.id]);
-        if (!hasDirectAttempt && Number(fpRec.attempts || 0) > 0) {
-          appState.attempted[q.id] = {
-            lastCorrect: Boolean(fpRec.lastCorrect),
-            attempts: Number(fpRec.attempts || 0),
-            wrongCount: Number(fpRec.wrongCount || 0)
-          };
-          if (fpRec.wrong && !wrongSet.has(q.id)) {
-            appState.wrongIds.push(q.id);
-            wrongSet.add(q.id);
+    function reconcileAll() {
+      for (const set of sets) {
+        const state = appState.sets[set.id];
+        for (const q of set.questions) {
+          if (!q.fp) continue;
+          const record = fpRecord(q, state);
+          const fp = state.byFp[q.fp];
+          if (!fp) {
+            if (record) state.byFp[q.fp] = record;
+            continue;
           }
-          changed = true;
+          const attempt = state.attempted[q.id];
+          if (Number(fp.attempts || 0) > Number(attempt && attempt.attempts || 0)) {
+            state.attempted[q.id] = mergeRecord(attempt, {
+              lastCorrect: Boolean(fp.lastCorrect), attempts: Number(fp.attempts),
+              wrongCount: Number(fp.wrongCount || 0)
+            });
+            state.wrongIds = state.wrongIds.filter(id => id !== q.id);
+            if (fp.wrong) state.wrongIds.push(q.id);
+          } else if (fp.wrong && Number(fp.attempts || 0) >= Number(attempt && attempt.attempts || 0) &&
+              !state.wrongIds.includes(q.id)) {
+            state.wrongIds.push(q.id);
+          }
+          if (attempt && Number(fp.wrongCount || 0) > Number(attempt.wrongCount || 0)) {
+            state.attempted[q.id] = { ...state.attempted[q.id], wrongCount: Number(fp.wrongCount) };
+          }
+          if (fp.star && !state.starIds.includes(q.id)) state.starIds.push(q.id);
+          if (fp.hidden && !state.hiddenIds.includes(q.id)) state.hiddenIds.push(q.id);
+          state.byFp[q.fp] = fpRecord(q, state) || fp;
         }
-        if (fpRec.star && !starSet.has(q.id)) {
-          appState.starIds.push(q.id);
-          starSet.add(q.id);
-          changed = true;
-        }
-        if (fpRec.hidden && !hiddenSet.has(q.id)) {
-          appState.hiddenIds.push(q.id);
-          hiddenSet.add(q.id);
-          changed = true;
-        }
-      });
-
-      return changed;
-    }
-
-    function updateSyncModeUI() {
-      if (!el.syncModeBadge || !el.deleteBtn) return;
-      if (syncMode) {
-        el.syncModeBadge.textContent = "● 同步模式（删题直改题库）";
-        el.syncModeBadge.classList.add("sync");
-        el.deleteBtn.textContent = "🗑 删除本题";
-        el.deleteBtn.title = "从题库 Markdown 永久删除本题并自动重编网页（10秒内可撤销）";
-      } else {
-        el.syncModeBadge.textContent = "○ 离线模式（仅本地屏蔽）";
-        el.syncModeBadge.classList.remove("sync");
-        el.deleteBtn.textContent = "屏蔽本题";
-        el.deleteBtn.title = "仅在当前浏览器屏蔽本题；双击 启动刷题(支持删题同步).bat 可同步删源文件";
       }
     }
 
-    function initFilters() {
-      const selected = el.chapterFilter.value || "ALL";
-      el.chapterFilter.innerHTML = '<option value="ALL">全部章节</option>';
-      QUIZ_DATA.chapters.forEach(ch => {
-        const opt = document.createElement("option");
-        opt.value = ch.code;
-        opt.textContent = `${ch.name} (${ch.count}题)`;
-        el.chapterFilter.appendChild(opt);
-      });
-      if (Array.from(el.chapterFilter.options).some(o => o.value === selected)) {
-        el.chapterFilter.value = selected;
-      }
-      el.hideBlankToggle.checked = appState.hideBlankOptions;
-      if (el.metaSubtitle) {
-        const modeLabel = syncMode ? "本地同步删题版" : "离线单文件";
-        el.metaSubtitle.textContent = `全 ${QUIZ_DATA.chapters.length} 章考纲 + 5 套模拟卷融合 · 共 ${QUIZ_DATA.questions.length} 题（${modeLabel}）`;
-      }
+    function setTotals(set) {
+      const state = appState.sets[set.id];
+      const hidden = new Set(state.hiddenIds);
+      const wrong = new Set(state.wrongIds);
+      const visible = set.questions.filter(q => !hidden.has(q.id));
+      return {
+        total: visible.length, done: visible.filter(q => state.attempted[q.id]).length,
+        wrong: visible.filter(q => wrong.has(q.id)).length
+      };
     }
 
     function updateGlobalSummary() {
-      const hiddenSet = new Set(appState.hiddenIds);
-      const visibleQs = QUIZ_DATA.questions.filter(q => !hiddenSet.has(q.id));
-      const total = visibleQs.length;
-      const visibleIdSet = new Set(visibleQs.map(q => q.id));
-      const done = Object.keys(appState.attempted).filter(id => visibleIdSet.has(id)).length;
-      const wrongCount = appState.wrongIds.filter(id => visibleIdSet.has(id)).length;
-      el.globalSummary.innerHTML =
-        `总题数 <strong>${total}</strong> · 已刷 <strong>${done}</strong> · 错题本 <strong>${wrongCount}</strong>`;
+      const { total, done, wrong } = setTotals(quizSet);
+      el.globalSummary.textContent = "可练 " + total + " 题 · 已刷 " + done + " · 错题本 " + wrong;
+      for (const container of [el.topSetSwitcher, el.statsSetSwitcher]) {
+        if (!container.children.length) {
+          for (const set of sets) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn set-choice";
+            const name = document.createElement("strong");
+            name.textContent = set.name;
+            button.append(name, document.createElement("span"));
+            button.addEventListener("click", () => switchSet(set.id));
+            container.appendChild(button);
+          }
+        }
+        sets.forEach((set, index) => {
+          const button = container.children[index];
+          const { total, done } = setTotals(set);
+          button.lastElementChild.textContent = "已刷 " + done + " / " + total;
+          button.setAttribute("aria-pressed", String(set.id === quizSet.id));
+          button.disabled = mutatingQuestion;
+        });
+      }
+    }
+
+    function initFilters(session = {}) {
+      const chapter = session.chapter || "ALL";
+      el.chapterFilter.innerHTML = '<option value="ALL">全部章节</option>';
+      quizSet.chapters.forEach(ch => {
+        const opt = document.createElement("option");
+        opt.value = ch.code;
+        opt.textContent = ch.name + " (" + ch.count + "题)";
+        el.chapterFilter.appendChild(opt);
+      });
+      el.chapterFilter.value = [...el.chapterFilter.options].some(o => o.value === chapter) ? chapter : "ALL";
+      el.statusFilter.value = [...el.statusFilter.options].some(o => o.value === session.status) ? session.status : "ALL";
+      el.modeSelect.value = [...el.modeSelect.options].some(o => o.value === session.mode) ? session.mode : "FREE";
+      el.hideBlankToggle.checked = appState.hideBlankOptions;
+      el.shuffleToggle.checked = session.shuffleOptions !== false;
+      el.metaSubtitle.textContent = quizSet.name + (quizSet.subtitle ? " · " + quizSet.subtitle : "");
+      el.deleteBtn.textContent = syncMode ? "删除本题" : "屏蔽本题";
+      el.deleteBtn.title = syncMode ? "从当前套题的 Markdown 题库删除本题，10 秒内可撤销" : "在本地屏蔽本题";
+    }
+
+    function captureSession() {
+      const { updatedAt, ...previous } = progress.session || {};
+      const session = {
+        chapter: el.chapterFilter.value, status: el.statusFilter.value,
+        mode: el.modeSelect.value, shuffleOptions: el.shuffleToggle.checked
+      };
+      if (hasRound) {
+        Object.assign(session, {
+          queue: roundQueue.map(q => q.id), index: roundIndex,
+          answers: roundAnswers.map(({ q, ...answer }) => ({ id: q.id, ...answer })),
+          ...(currentDraw ? { draw: {
+            order: currentDraw.displayedOptions.map(opt => opt.origKey),
+            revealedByUser: currentDraw.revealedByUser,
+            wasInWrongBook: currentDraw.wasInWrongBook
+          } } : {})
+        });
+      }
+      if (comparable(previous) !== comparable(session)) {
+        progress.session = { ...session, updatedAt: Date.now() };
+      }
+    }
+
+    function switchSet(id) {
+      if (id === quizSet.id || mutatingQuestion || !sets.some(set => set.id === id)) return;
+      captureSession();
+      appState.activeSet = id;
+      saveState();
+      el.toastBar.classList.add("hidden");
+      renderActiveSet();
+      const pending = lastDeletes.get(id);
+      if (pending && pending.expiresAt > Date.now()) {
+        showToast(pending.message, true, pending.expiresAt - Date.now());
+      }
+    }
+
+    function renderActiveSet() {
+      quizSet = sets.find(set => set.id === appState.activeSet) || defaultSet;
+      appState.activeSet = quizSet.id;
+      progress = appState.sets[quizSet.id];
+      const session = progress.session || {};
+      initFilters(session);
+      updateGlobalSummary();
+      if (el.statsModal.open) openStatsModal();
+
+      currentDraw = null;
+      roundIndex = 0;
+      roundQueue = [];
+      roundAnswers = [];
+      hasRound = false;
+      const hidden = new Set(progress.hiddenIds);
+      const byId = new Map(quizSet.questions.filter(q => !hidden.has(q.id)).map(q => [q.id, q]));
+      if (Array.isArray(session.queue) && (session.queue.length === 0 || session.queue.some(id => byId.has(id)))) {
+        const index = Math.max(0, Math.min(session.queue.length, Math.trunc(Number(session.index) || 0)));
+        roundQueue = session.queue.map(id => byId.get(id)).filter(Boolean);
+        roundIndex = session.queue.slice(0, index).filter(id => byId.has(id)).length;
+        roundAnswers = (Array.isArray(session.answers) ? session.answers : [])
+          .filter(answer => object(answer) && byId.has(answer.id) && keys.includes(answer.chosenKey))
+          .map(({ id, chosenKey, correctKey, isCorrect }) => ({ q: byId.get(id), chosenKey, correctKey, isCorrect }));
+        hasRound = true;
+        if (roundQueue.length) {
+          showCurrentQuestion(session.queue[index] === (roundQueue[roundIndex] || {}).id ? session.draw : null);
+        } else {
+          showEmptyState();
+        }
+        return;
+      }
+      el.questionView.classList.add("hidden");
+      el.summaryView.classList.add("hidden");
+      el.emptyView.classList.add("hidden");
+      el.overview.classList.remove("hidden");
+      el.overviewText.textContent = quizSet.questions.length ? "选择章节和题目状态，开始练习。"
+        : "此套题暂时没有题目。";
+      el.startBtn.classList.toggle("hidden", !quizSet.questions.length);
     }
 
     function getFilteredPool() {
       const chap = el.chapterFilter.value;
       const status = el.statusFilter.value;
-      const wrongSet = new Set(appState.wrongIds);
-      const starSet = new Set(appState.starIds);
-      const hiddenSet = new Set(appState.hiddenIds);
-
-      return QUIZ_DATA.questions.filter(q => {
+      const wrongSet = new Set(progress.wrongIds);
+      const starSet = new Set(progress.starIds);
+      const hiddenSet = new Set(progress.hiddenIds);
+      return quizSet.questions.filter(q => {
         if (hiddenSet.has(q.id)) return false;
         if (chap !== "ALL" && q.chapter !== chap) return false;
-        if (status === "UNSEEN" && appState.attempted[q.id]) return false;
+        if (status === "UNSEEN" && progress.attempted[q.id]) return false;
         if (status === "WRONG" && !wrongSet.has(q.id)) return false;
         if (status === "STAR" && !starSet.has(q.id)) return false;
         if (status === "BLANK" && !q.tags.includes("原填空")) return false;
@@ -1192,82 +1488,70 @@
     }
 
     function startRound(explicitPool = null) {
-      const pool = explicitPool ? explicitPool.slice() : getFilteredPool();
+      if (!ready || mutatingQuestion) return;
       roundAnswers = [];
       roundIndex = 0;
-
-      if (pool.length === 0) {
-        roundQueue = [];
-        showEmptyState();
-        return;
-      }
-
-      let shuffled = shuffleArray(pool);
+      hasRound = true;
+      roundQueue = shuffleArray(explicitPool || getFilteredPool());
       const mode = el.modeSelect.value;
       if (!explicitPool && mode.startsWith("MOCK_")) {
-        const target = parseInt(mode.split("_")[1], 10);
-        if (shuffled.length > target) {
-          shuffled = shuffled.slice(0, target);
-        }
+        roundQueue = roundQueue.slice(0, Number(mode.split("_")[1]));
       }
-
-      roundQueue = shuffled;
-      showCurrentQuestion();
+      if (roundQueue.length) showCurrentQuestion();
+      else showEmptyState();
+      captureSession();
+      saveState();
     }
 
     function showEmptyState() {
+      currentDraw = null;
+      el.overview.classList.add("hidden");
       el.questionView.classList.add("hidden");
       el.summaryView.classList.add("hidden");
       el.emptyView.classList.remove("hidden");
-      const statusText = el.statusFilter.options[el.statusFilter.selectedIndex].text;
-      const chapText = el.chapterFilter.options[el.chapterFilter.selectedIndex].text;
-      el.emptyMsg.textContent = `在「${chapText} · ${statusText}」条件下暂无题目。`;
+      const statusText = el.statusFilter.selectedOptions[0].text;
+      const chapText = el.chapterFilter.selectedOptions[0].text;
+      el.emptyMsg.textContent = "在「" + chapText + " · " + statusText + "」条件下暂无题目。";
     }
 
-    function showCurrentQuestion() {
+    function showCurrentQuestion(savedDraw) {
       if (roundIndex >= roundQueue.length) {
-        if (el.modeSelect.value.startsWith("MOCK_")) {
-          showSummary();
-        } else {
-          // 自由连刷一轮刷完后展示小结，也允许直接开始下一轮
-          showSummary();
-        }
+        currentDraw = null;
+        showSummary();
         return;
       }
-
+      el.overview.classList.add("hidden");
       el.emptyView.classList.add("hidden");
       el.summaryView.classList.add("hidden");
       el.questionView.classList.remove("hidden");
 
       const q = roundQueue[roundIndex];
-      const keys = ["A", "B", "C", "D"];
-      const origShuffled = shuffleArray(keys);
-      const displayedOptions = origShuffled.map((origKey, idx) => ({
-        displayKey: keys[idx],
-        origKey,
-        text: q.options[origKey]
+      const order = object(savedDraw) && savedDraw.order;
+      const savedOrder = Array.isArray(order) && order.length === keys.length && keys.every(key => order.includes(key));
+      const optionOrder = savedOrder ? order : (el.shuffleToggle.checked ? shuffleArray(keys) : keys);
+      const displayedOptions = optionOrder.map((origKey, idx) => ({
+        displayKey: keys[idx], origKey, text: q.options[origKey]
       }));
-      const correctOpt = displayedOptions.find(o => o.origKey === q.answer);
-      const needBlankCover = appState.hideBlankOptions && q.tags.includes("原填空");
-
+      const answer = savedOrder && roundAnswers.find(item => item.q.id === q.id);
+      const revealedByUser = Boolean(savedDraw && (savedDraw.revealedByUser ?? savedDraw.optionsRevealed));
+      const shouldCover = appState.hideBlankOptions && q.tags.includes("原填空");
       currentDraw = {
-        q,
-        displayedOptions,
-        correctDisplayKey: correctOpt.displayKey,
-        answered: false,
-        optionsRevealed: !needBlankCover,
-        wasInWrongBook: appState.wrongIds.includes(q.id),
-        keptInWrongBook: false
+        q, displayedOptions, correctDisplayKey: displayedOptions.find(o => o.origKey === q.answer).displayKey,
+        answered: Boolean(answer),
+        revealedByUser,
+        optionsRevealed: Boolean(answer) || revealedByUser || !shouldCover,
+        wasInWrongBook: savedOrder ? Boolean(savedDraw.wasInWrongBook) : progress.wrongIds.includes(q.id)
       };
-
       renderQuestionCard();
+      if (answer) showAnswerFeedback(answer.chosenKey);
     }
 
     function renderQuestionCard() {
       const { q, displayedOptions, answered, optionsRevealed, wasInWrongBook } = currentDraw;
-      const chapObj = QUIZ_DATA.chapters.find(c => c.code === q.chapter);
+      const chapObj = quizSet.chapters.find(c => c.code === q.chapter);
 
       el.qId.textContent = q.id;
+      el.qSet.textContent = quizSet.name;
       el.qChap.textContent = chapObj ? chapObj.name : `第${q.chapter}章`;
       el.qProgress.textContent = `第 ${roundIndex + 1} / ${roundQueue.length} 题`;
 
@@ -1285,7 +1569,7 @@
         el.qTags.appendChild(wSpan);
       }
 
-      const isStar = appState.starIds.includes(q.id);
+      const isStar = progress.starIds.includes(q.id);
       el.starBtn.textContent = isStar ? "★ 已收藏" : "☆ 收藏";
       el.starBtn.classList.toggle("active", isStar);
 
@@ -1318,41 +1602,36 @@
     }
 
     function revealOptions() {
-      if (!currentDraw || currentDraw.optionsRevealed) return;
+      if (!currentDraw || currentDraw.optionsRevealed || mutatingQuestion) return;
       currentDraw.optionsRevealed = true;
+      currentDraw.revealedByUser = true;
       el.blankCover.classList.add("hidden");
       el.optionsWrap.classList.remove("hidden");
+      captureSession();
+      saveState();
     }
 
     function submitAnswer(chosenDisplayKey) {
-      if (!currentDraw || currentDraw.answered || !currentDraw.optionsRevealed) return;
+      if (!currentDraw || currentDraw.answered || !currentDraw.optionsRevealed || mutatingQuestion) return;
       currentDraw.answered = true;
 
-      const { q, displayedOptions, correctDisplayKey, wasInWrongBook } = currentDraw;
+      const { q, correctDisplayKey, wasInWrongBook } = currentDraw;
       const isCorrect = chosenDisplayKey === correctDisplayKey;
 
       // Update persistent stats
-      const prev = appState.attempted[q.id] || { lastCorrect: false, attempts: 0, wrongCount: 0 };
-      appState.attempted[q.id] = {
+      const prev = progress.attempted[q.id] || { attempts: 0, wrongCount: 0 };
+      progress.attempted[q.id] = {
         lastCorrect: isCorrect,
-        attempts: prev.attempts + 1,
-        wrongCount: prev.wrongCount + (isCorrect ? 0 : 1)
+        attempts: Number(prev.attempts || 0) + 1,
+        wrongCount: Number(prev.wrongCount || 0) + (isCorrect ? 0 : 1)
       };
 
-      let addedWrong = false;
-      let removedWrong = false;
       if (!isCorrect) {
-        if (!appState.wrongIds.includes(q.id)) {
-          appState.wrongIds.push(q.id);
-        }
-        addedWrong = true;
+        if (!progress.wrongIds.includes(q.id)) progress.wrongIds.push(q.id);
       } else if (wasInWrongBook) {
-        appState.wrongIds = appState.wrongIds.filter(id => id !== q.id);
-        removedWrong = true;
+        progress.wrongIds = progress.wrongIds.filter(id => id !== q.id);
       }
       syncFpRecordForQuestion(q);
-      saveState();
-      updateGlobalSummary();
 
       roundAnswers.push({
         q,
@@ -1360,8 +1639,15 @@
         correctKey: correctDisplayKey,
         isCorrect
       });
+      captureSession();
+      saveState();
+      updateGlobalSummary();
+      showAnswerFeedback(chosenDisplayKey);
+    }
 
-      // Style option buttons
+    function showAnswerFeedback(chosenDisplayKey) {
+      const { q, displayedOptions, correctDisplayKey, wasInWrongBook } = currentDraw;
+      const isCorrect = chosenDisplayKey === correctDisplayKey;
       const btns = el.optionsWrap.querySelectorAll(".opt-btn");
       btns.forEach(btn => {
         btn.disabled = true;
@@ -1375,21 +1661,16 @@
         }
       });
 
-      // Render explanation
       el.resultBadge.textContent = isCorrect ? "✓ 回答正确" : `✗ 回答错误（你选了 ${chosenDisplayKey}）`;
       el.resultBadge.className = "result-badge " + (isCorrect ? "ok" : "bad");
 
-      el.wrongAddedBadge.classList.toggle("hidden", !addedWrong);
-      if (removedWrong) {
-        el.wrongRemovedWrap.classList.remove("hidden");
-        el.keepWrongBtn.textContent = "仍保留在错题本";
-      } else {
-        el.wrongRemovedWrap.classList.add("hidden");
-      }
+      el.wrongAddedBadge.classList.toggle("hidden", isCorrect);
+      el.wrongRemovedWrap.classList.toggle("hidden", !isCorrect || !wasInWrongBook);
+      el.keepWrongBtn.textContent = progress.wrongIds.includes(q.id) ? "已保留（点此移出）" : "仍保留在错题本";
 
       const correctObj = displayedOptions.find(o => o.displayKey === correctDisplayKey);
       el.correctAnswerText.innerHTML = `<strong>${correctDisplayKey}</strong> · ${formatInlineText(correctObj.text)}`;
-      el.sourceText.textContent = q.source;
+      el.sourceText.innerHTML = formatSource(q.source);
       el.explainText.innerHTML = renderRichMarkdown(q.explanation);
 
       el.explainBox.classList.remove("hidden");
@@ -1398,13 +1679,13 @@
     }
 
     function toggleKeepInWrongBook() {
-      if (!currentDraw) return;
+      if (!currentDraw || mutatingQuestion) return;
       const qid = currentDraw.q.id;
-      if (appState.wrongIds.includes(qid)) {
-        appState.wrongIds = appState.wrongIds.filter(id => id !== qid);
+      if (progress.wrongIds.includes(qid)) {
+        progress.wrongIds = progress.wrongIds.filter(id => id !== qid);
         el.keepWrongBtn.textContent = "仍保留在错题本";
       } else {
-        appState.wrongIds.push(qid);
+        progress.wrongIds.push(qid);
         el.keepWrongBtn.textContent = "已保留（点此移出）";
       }
       syncFpRecordForQuestion(currentDraw.q);
@@ -1413,14 +1694,14 @@
     }
 
     function toggleStar() {
-      if (!currentDraw) return;
+      if (!currentDraw || mutatingQuestion) return;
       const qid = currentDraw.q.id;
-      if (appState.starIds.includes(qid)) {
-        appState.starIds = appState.starIds.filter(id => id !== qid);
+      if (progress.starIds.includes(qid)) {
+        progress.starIds = progress.starIds.filter(id => id !== qid);
         el.starBtn.textContent = "☆ 收藏";
         el.starBtn.classList.remove("active");
       } else {
-        appState.starIds.push(qid);
+        progress.starIds.push(qid);
         el.starBtn.textContent = "★ 已收藏";
         el.starBtn.classList.add("active");
       }
@@ -1429,12 +1710,15 @@
     }
 
     function goNext() {
-      if (!currentDraw || !currentDraw.answered) return;
+      if (!currentDraw || !currentDraw.answered || mutatingQuestion) return;
       roundIndex += 1;
       showCurrentQuestion();
+      captureSession();
+      saveState();
     }
 
     function showSummary() {
+      el.overview.classList.add("hidden");
       el.questionView.classList.add("hidden");
       el.emptyView.classList.add("hidden");
       el.summaryView.classList.remove("hidden");
@@ -1460,37 +1744,42 @@
           <div class="review-item">
             <div style="font-weight:600;margin-bottom:4px;">
               <span class="q-id">${item.q.id}</span>
-              <span style="margin-left:6px;">正确答案：${escapeHtml(item.q.options[item.q.answer])}</span>
+              <span style="margin-left:6px;">正确答案：${formatInlineText(item.q.options[item.q.answer])}</span>
             </div>
             <div style="font-size:0.9rem;margin-bottom:4px;">${renderRichMarkdown(item.q.stem)}</div>
-            <div style="font-size:0.85rem;color:var(--text-muted);">来源：${escapeHtml(item.q.source)}</div>
+            <div style="font-size:0.85rem;color:var(--text-muted);">来源：${formatSource(item.q.source)}</div>
           </div>
         `).join("");
       }
     }
 
     function openStatsModal() {
-      const wrongSet = new Set(appState.wrongIds);
-      const hiddenSet = new Set(appState.hiddenIds);
+      const wrongSet = new Set(progress.wrongIds);
+      const hiddenSet = new Set(progress.hiddenIds);
       el.statsBody.innerHTML = "";
 
-      if (el.restoreHiddenBtn) {
-        if (!syncMode && appState.hiddenIds.length > 0) {
-          el.restoreHiddenBtn.textContent = `恢复本地屏蔽 (${appState.hiddenIds.length})`;
-          el.restoreHiddenBtn.classList.remove("hidden");
-        } else {
-          el.restoreHiddenBtn.classList.add("hidden");
-        }
+      el.restoreHiddenBtn.textContent = "恢复本地屏蔽 (" + progress.hiddenIds.length + ")";
+      el.restoreHiddenBtn.classList.toggle("hidden", !progress.hiddenIds.length);
+      const tags = new Map();
+      for (const q of quizSet.questions) {
+        if (hiddenSet.has(q.id)) continue;
+        for (const tag of q.tags) tags.set(tag, (tags.get(tag) || 0) + 1);
       }
+      el.tagSummary.replaceChildren(...[...tags].map(([label, count]) => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = label + " " + count;
+        return tag;
+      }));
 
-      QUIZ_DATA.chapters.forEach(ch => {
-        const qs = QUIZ_DATA.questions.filter(q => q.chapter === ch.code && !hiddenSet.has(q.id));
+      quizSet.chapters.forEach(ch => {
+        const qs = quizSet.questions.filter(q => q.chapter === ch.code && !hiddenSet.has(q.id));
         const total = qs.length;
         let done = 0;
         let lastOk = 0;
         let wrongNow = 0;
         qs.forEach(q => {
-          const rec = appState.attempted[q.id];
+          const rec = progress.attempted[q.id];
           if (rec) {
             done += 1;
             if (rec.lastCorrect) lastOk += 1;
@@ -1514,16 +1803,16 @@
         tr.addEventListener("click", () => {
           el.chapterFilter.value = ch.code;
           el.statusFilter.value = "ALL";
-          closeStatsModal();
+          el.statsModal.close();
           startRound();
         });
         el.statsBody.appendChild(tr);
       });
 
-      el.statsModal.classList.add("open");
+      if (!el.statsModal.open) el.statsModal.showModal();
     }
 
-    function showToast(msg, showUndo = false) {
+    function showToast(msg, showUndo = false, duration = 10000) {
       if (!el.toastBar || !el.toastText || !el.toastUndoBtn) return;
       if (toastTimer) clearTimeout(toastTimer);
       el.toastText.textContent = msg;
@@ -1531,199 +1820,206 @@
       el.toastBar.classList.remove("hidden");
       toastTimer = setTimeout(() => {
         el.toastBar.classList.add("hidden");
-      }, 10000);
+      }, duration);
     }
 
-    async function deleteOrHideCurrentQuestion() {
-      if (!currentDraw) return;
-      const q = currentDraw.q;
-      const qid = q.id;
+    function setQuestionMutation(pending) {
+      mutatingQuestion = pending;
+      for (const control of [
+        el.deleteBtn, el.toastUndoBtn, el.chapterFilter, el.statusFilter, el.modeSelect, el.shuffleToggle,
+        el.newRoundBtn, el.startBtn, el.resetFiltersBtn, el.summaryRetryAllBtn, el.summaryRetryWrongBtn,
+        el.importProgressBtn, el.resetProgressBtn, el.resetAllBtn, el.openStatsBtn
+      ]) control.disabled = pending;
+      updateGlobalSummary();
+      updateSaveIndicator();
+    }
 
-      if (syncMode) {
-        if (!confirm(`确定从 Markdown 题库永久删除 ${qid} 吗？（10秒内可在左下/底部提示栏撤销）`)) return;
-        el.deleteBtn.disabled = true;
-        try {
-          const resp = await fetch("/api/delete", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: qid })
-          });
-          const data = await resp.json();
-          if (!resp.ok || !data.ok) {
-            throw new Error(data.error || "删除失败");
-          }
-          const origIdx = QUIZ_DATA.questions.findIndex(item => item.id === qid);
-          if (origIdx !== -1) QUIZ_DATA.questions.splice(origIdx, 1);
-          const chObj = QUIZ_DATA.chapters.find(c => c.code === q.chapter);
-          if (chObj && chObj.count > 0) chObj.count -= 1;
-          delete appState.attempted[qid];
-          appState.wrongIds = appState.wrongIds.filter(id => id !== qid);
-          appState.starIds = appState.starIds.filter(id => id !== qid);
-          if (q.fp) delete appState.byFp[q.fp];
-          saveState();
-          initFilters();
-          updateGlobalSummary();
-          lastDeletedRecord = { q, index: origIdx, wasSync: true };
-          roundQueue.splice(roundIndex, 1);
-          roundAnswers = roundAnswers.filter(r => r.q.id !== qid);
-          showCurrentQuestion();
-          showToast(`已从题库删除 ${qid}`, true);
-        } catch (err) {
-          alert("同步删题失败：" + err.message);
-        } finally {
-          el.deleteBtn.disabled = false;
+    function removeCurrentFromRound(q) {
+      roundQueue.splice(roundIndex, 1);
+      roundAnswers = roundAnswers.filter(answer => answer.q.id !== q.id);
+      if (roundQueue.length) showCurrentQuestion();
+      else showEmptyState();
+      captureSession();
+      saveState();
+      updateGlobalSummary();
+    }
+
+    function offerUndo(record, message) {
+      lastDeletes.set(appState.activeSet, { ...record, message, expiresAt: Date.now() + 10000 });
+      showToast(message, true);
+    }
+
+    async function deleteQuestion(q, setId) {
+      setQuestionMutation(true);
+      try {
+        await requestJSON("/api/delete", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: q.id, setId })
+        });
+        const index = quizSet.questions.indexOf(q);
+        if (index !== -1) {
+          quizSet.questions.splice(index, 1);
+          quizSet.chapters.find(chapter => chapter.code === q.chapter).count -= 1;
         }
-      } else {
-        if (!appState.hiddenIds.includes(qid)) {
-          appState.hiddenIds.push(qid);
-          syncFpRecordForQuestion(q);
-          saveState();
-        }
-        updateGlobalSummary();
-        lastDeletedRecord = { q, index: -1, wasSync: false };
-        roundQueue.splice(roundIndex, 1);
-        showCurrentQuestion();
-        showToast(`已在本地屏蔽 ${qid}（使用 .bat 服务可同步删源文件）`, true);
+        initFilters(progress.session);
+        removeCurrentFromRound(q);
+        offerUndo({ q, index, wasSync: true }, "已从当前套题删除 " + q.id);
+      } catch (err) {
+        showToast("同步删题失败 · " + err.message);
+      } finally {
+        setQuestionMutation(false);
       }
     }
 
+    function deleteOrHideCurrentQuestion() {
+      if (!currentDraw || mutatingQuestion || pulling) return;
+      const { q } = currentDraw;
+      const setId = appState.activeSet;
+      if (syncMode) {
+        ask("删除本题", "从「" + quizSet.name + "」的题库删除 " + q.id + "？删除后 10 秒内可撤销。",
+          "删除本题", () => deleteQuestion(q, setId));
+        return;
+      }
+      if (!progress.hiddenIds.includes(q.id)) progress.hiddenIds.push(q.id);
+      syncFpRecordForQuestion(q);
+      removeCurrentFromRound(q);
+      offerUndo({ q, wasSync: false }, "已在当前套题屏蔽 " + q.id);
+    }
+
     async function undoLastDelete() {
-      if (!lastDeletedRecord) return;
-      const rec = lastDeletedRecord;
-      if (rec.wasSync) {
-        try {
-          const resp = await fetch("/api/restore", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: rec.q.id })
+      const rec = lastDeletes.get(appState.activeSet);
+      if (!rec || rec.expiresAt <= Date.now() || mutatingQuestion || pulling) return;
+      setQuestionMutation(true);
+      try {
+        if (rec.wasSync) {
+          await requestJSON("/api/restore", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: rec.q.id, setId: appState.activeSet })
           });
-          const data = await resp.json();
-          if (!resp.ok || !data.ok) {
-            throw new Error(data.error || "恢复失败");
+          if (!quizSet.questions.some(q => q.id === rec.q.id)) {
+            quizSet.questions.splice(rec.index, 0, rec.q);
+            quizSet.chapters.find(chapter => chapter.code === rec.q.chapter).count += 1;
           }
-          const insertPos = rec.index >= 0 && rec.index <= QUIZ_DATA.questions.length ? rec.index : QUIZ_DATA.questions.length;
-          QUIZ_DATA.questions.splice(insertPos, 0, rec.q);
-          const chObj = QUIZ_DATA.chapters.find(c => c.code === rec.q.chapter);
-          if (chObj) chObj.count += 1;
-          initFilters();
-          updateGlobalSummary();
-          roundQueue.splice(roundIndex, 0, rec.q);
-          lastDeletedRecord = null;
-          showCurrentQuestion();
-          showToast(`已撤销，${rec.q.id} 已恢复到题库`, false);
-        } catch (err) {
-          alert("恢复失败：" + err.message);
+          initFilters(progress.session);
+        } else {
+          progress.hiddenIds = progress.hiddenIds.filter(id => id !== rec.q.id);
+          syncFpRecordForQuestion(rec.q);
         }
-      } else {
-        appState.hiddenIds = appState.hiddenIds.filter(id => id !== rec.q.id);
-        syncFpRecordForQuestion(rec.q);
+        if (hasRound && !roundQueue.some(q => q.id === rec.q.id)) {
+          if (currentDraw && currentDraw.answered) {
+            roundQueue.splice(roundIndex + 1, 0, rec.q);
+            el.qProgress.textContent = `第 ${roundIndex + 1} / ${roundQueue.length} 题`;
+            showAnswerFeedback(roundAnswers.find(answer => answer.q.id === currentDraw.q.id).chosenKey);
+          } else {
+            roundQueue.splice(roundIndex, 0, rec.q);
+            showCurrentQuestion();
+          }
+          captureSession();
+        }
+        lastDeletes.delete(appState.activeSet);
         saveState();
         updateGlobalSummary();
-        roundQueue.splice(roundIndex, 0, rec.q);
-        lastDeletedRecord = null;
-        showCurrentQuestion();
-        showToast(`已取消屏蔽 ${rec.q.id}`, false);
+        showToast("已恢复 " + rec.q.id);
+      } catch (err) {
+        offerUndo(rec, "恢复失败 · " + err.message);
+      } finally {
+        setQuestionMutation(false);
       }
     }
 
     function exportProgress() {
-      reconcileStateByFp();
-      const payload = {
-        version: 2,
-        exportedAt: new Date().toISOString(),
-        state: appState
-      };
-      const jsonText = JSON.stringify(payload, null, 2);
-      const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "stm32_quiz_progress.json";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      const json = JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), state: appState }, null, 2);
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "stm32_quiz_progress.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast("已导出刷题进度文件 stm32_quiz_progress.json", false);
+      showToast("已导出两套题进度");
+    }
+
+    function validSetProgress(state) {
+      return object(state) && setFields.some(key => own(state, key)) &&
+        (!own(state, "session") || state.session === null || object(state.session)) &&
+        ["attempted", "byFp"].every(key => !own(state, key) || (
+          object(state[key]) && Object.values(state[key]).every(record => object(record) &&
+            ["attempts", "wrongCount"].every(field => !own(record, field) ||
+              (Number.isSafeInteger(Number(record[field])) && Number(record[field]) >= 0))
+          )
+        )) &&
+        ["wrongIds", "starIds", "hiddenIds", "deletedIds"].every(key => !own(state, key) || Array.isArray(state[key]));
+    }
+
+    function replaceProgress(ids, imported) {
+      for (const id of ids) {
+        appState.sets[id] = imported ? imported.sets[id] : normalizeSet();
+        if (httpMode) pendingReplace.set(id, changeVersion + 1);
+      }
+      if (imported) reconcileAll();
+      saveState();
+      renderActiveSet();
     }
 
     function importProgressFromText(rawText) {
       const parsed = JSON.parse(rawText);
-      const candidate = parsed && typeof parsed === "object" && parsed.state && typeof parsed.state === "object"
-        ? parsed.state
-        : parsed;
-      if (!candidate || typeof candidate !== "object" || typeof candidate.attempted !== "object") {
+      const candidate = object(parsed) && own(parsed, "state") ? parsed.state : parsed;
+      const isV3 = object(candidate) && own(candidate, "sets");
+      const source = isV3 ? candidate.sets : { set1: candidate };
+      if (!object(source) || !Object.keys(source).length || !Object.values(source).every(validSetProgress)) {
         throw new Error("文件内容不是有效的刷题进度 JSON");
       }
       const imported = normalizeState(candidate);
-      appState = mergeStates(appState, imported);
-      reconcileStateByFp();
-      saveState();
-      initFilters();
-      updateGlobalSummary();
-      startRound();
+      const ids = Object.keys(source).filter(id => knownSetIds.includes(id));
+      if (!ids.length) throw new Error("备份没有可导入的套题进度");
+      const names = ids.map(id => (sets.find(set => set.id === id) || { name: id }).name).join("、");
 
-      const validIds = new Set(QUIZ_DATA.questions.map(q => q.id));
-      const matchedDone = Object.keys(appState.attempted).filter(id => validIds.has(id)).length;
-      const matchedWrong = appState.wrongIds.filter(id => validIds.has(id)).length;
-      showToast(`已导入并继承进度：已刷 ${matchedDone} 题，错题本 ${matchedWrong} 题`, false);
+      ask("导入进度", "此备份包含「" + names + "」。可合并双方记录，或覆盖这些套题的现有记录。",
+        "覆盖这些套题", () => {
+          if (own(candidate, "hideBlankOptions")) appState.hideBlankOptions = imported.hideBlankOptions;
+          replaceProgress(ids, imported);
+          showToast("已覆盖备份所含套题的进度");
+        }, () => {
+          for (const id of ids) appState.sets[id] = mergeSet(appState.sets[id], imported.sets[id]);
+          appState.hideBlankOptions ||= imported.hideBlankOptions;
+          reconcileAll();
+          saveState();
+          renderActiveSet();
+          showToast("已合并备份所含套题的进度");
+        });
     }
 
-    async function detectSyncMode() {
-      if (typeof location !== "undefined" && location.protocol && location.protocol.startsWith("http") && typeof fetch === "function") {
-        try {
-          const resp = await fetch("/api/health", { cache: "no-store" });
-          if (resp.ok) {
-            const data = await resp.json();
-            if (data && data.ok && data.mode === "sync") {
-              syncMode = true;
-            }
-          }
-        } catch (e) {
-          syncMode = false;
-        }
-      }
+    el.actionDialog.addEventListener("close", () => {
+      const callback = action && action[el.actionDialog.returnValue];
+      action = null;
+      if (callback) callback();
+    });
 
-      if (syncMode) {
-        try {
-          const pResp = await fetch("/api/progress", { cache: "no-store" });
-          if (pResp.ok) {
-            const pData = await pResp.json();
-            if (pData && pData.ok && pData.exists && pData.state) {
-              const serverNorm = normalizeState(pData.state);
-              const merged = mergeStates(serverNorm, appState);
-              appState = merged;
-              const fpUpdated = reconcileStateByFp();
-              saveState({ skipRemote: true });
-              if (fpUpdated || JSON.stringify(merged) !== JSON.stringify(serverNorm)) {
-                pushProgressRemote(appState);
-              }
-            } else if (pData && pData.ok && !pData.exists && hasMeaningfulState(appState)) {
-              reconcileStateByFp();
-              saveState();
-            }
-          }
-        } catch (e) {
-          // Non-fatal: continue with browser localStorage
-        }
+    el.retrySyncBtn.addEventListener("click", () => {
+      if (!mutatingQuestion && remoteError) pullProgress({ keepServer: remoteError.code === "SHRINK_GUARD" });
+    });
+    el.overwriteSyncBtn.addEventListener("click", () => {
+      const ids = remoteError && Array.isArray(remoteError.setIds) ? remoteError.setIds.filter(id => own(appState.sets, id)) : [];
+      if (!ids.length) {
+        showToast("请先重新拉取存档，再确认需要覆盖的套题。");
+        return;
       }
+      const names = ids.map(id => (sets.find(set => set.id === id) || { name: id }).name).join("、");
+      ask("确认覆盖服务端存档", "以本地记录覆盖「" + names + "」？这些套题在服务端保留的额外记录将被移除。",
+        "确认覆盖", () => {
+          ids.forEach(id => pendingReplace.set(id, changeVersion + 1));
+          saveState();
+          pullProgress();
+        });
+    });
 
-      updateSyncModeUI();
-      initFilters();
-      updateGlobalSummary();
-      if (syncMode && roundAnswers.length === 0) {
-        startRound();
-      }
+    for (const control of [el.chapterFilter, el.statusFilter, el.modeSelect]) {
+      control.addEventListener("change", () => startRound());
     }
-
-    function closeStatsModal() {
-      el.statsModal.classList.remove("open");
+    for (const button of [el.startBtn, el.newRoundBtn, el.summaryRetryAllBtn]) {
+      button.addEventListener("click", () => startRound());
     }
-
-    // Event bindings
-    el.chapterFilter.addEventListener("change", () => startRound());
-    el.statusFilter.addEventListener("change", () => startRound());
-    el.modeSelect.addEventListener("change", () => startRound());
-    el.newRoundBtn.addEventListener("click", () => startRound());
     el.resetFiltersBtn.addEventListener("click", () => {
       el.chapterFilter.value = "ALL";
       el.statusFilter.value = "ALL";
@@ -1732,11 +2028,18 @@
 
     el.hideBlankToggle.addEventListener("change", () => {
       appState.hideBlankOptions = el.hideBlankToggle.checked;
-      saveState();
       if (currentDraw && !currentDraw.answered && currentDraw.q.tags.includes("原填空")) {
         currentDraw.optionsRevealed = !appState.hideBlankOptions;
+        currentDraw.revealedByUser = false;
         renderQuestionCard();
+        captureSession();
       }
+      saveState();
+    });
+    el.shuffleToggle.addEventListener("change", () => {
+      if (currentDraw && !currentDraw.answered) showCurrentQuestion({ revealedByUser: currentDraw.revealedByUser });
+      captureSession();
+      saveState();
     });
 
     el.revealOptionsBtn.addEventListener("click", revealOptions);
@@ -1745,100 +2048,96 @@
     el.toastUndoBtn.addEventListener("click", undoLastDelete);
     el.keepWrongBtn.addEventListener("click", toggleKeepInWrongBook);
     el.nextBtn.addEventListener("click", goNext);
-
-    el.summaryRetryAllBtn.addEventListener("click", () => startRound());
-    el.summaryRetryWrongBtn.addEventListener("click", () => {
-      const wrongQs = roundAnswers.filter(r => !r.isCorrect).map(r => r.q);
-      startRound(wrongQs);
-    });
+    el.summaryRetryWrongBtn.addEventListener("click", () => startRound(
+      roundAnswers.filter(answer => !answer.isCorrect).map(answer => answer.q)
+    ));
 
     el.openStatsBtn.addEventListener("click", openStatsModal);
-    if (el.exportProgressBtn) {
-      el.exportProgressBtn.addEventListener("click", exportProgress);
-    }
-    if (el.importProgressBtn && el.importFileInput) {
-      el.importProgressBtn.addEventListener("click", () => {
-        el.importFileInput.value = "";
-        el.importFileInput.click();
-      });
-      el.importFileInput.addEventListener("change", async e => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        try {
-          const text = await file.text();
-          importProgressFromText(text);
-        } catch (err) {
-          alert("导入进度失败：" + err.message);
-        }
-      });
-    }
+    el.closeStatsBtn.addEventListener("click", () => el.statsModal.close());
     el.restoreHiddenBtn.addEventListener("click", () => {
-      const hiddenIdsSnapshot = appState.hiddenIds.slice();
-      appState.hiddenIds = [];
-      hiddenIdsSnapshot.forEach(id => {
-        const q = QUIZ_DATA.questions.find(item => item.id === id);
-        if (q) syncFpRecordForQuestion(q);
-      });
-      Object.keys(appState.byFp).forEach(fp => {
-        if (appState.byFp[fp]) appState.byFp[fp].hidden = false;
-      });
-      saveState();
-      updateGlobalSummary();
-      closeStatsModal();
+      if (!ready || mutatingQuestion) return;
+      progress.hiddenIds = [];
+      for (const fp of Object.values(progress.byFp)) fp.hidden = false;
+      for (const q of quizSet.questions) syncFpRecordForQuestion(q);
+      el.statsModal.close();
       startRound();
+      updateGlobalSummary();
     });
-    el.closeStatsBtn.addEventListener("click", closeStatsModal);
-    el.statsModal.addEventListener("click", e => {
-      if (e.target === el.statsModal) closeStatsModal();
+
+    el.exportProgressBtn.addEventListener("click", exportProgress);
+    el.importProgressBtn.addEventListener("click", () => {
+      el.importFileInput.value = "";
+      el.importFileInput.click();
+    });
+    el.importFileInput.addEventListener("change", async () => {
+      const file = el.importFileInput.files[0];
+      if (!file) return;
+      try {
+        const raw = await file.text();
+        if (!mutatingQuestion) importProgressFromText(raw);
+      } catch (err) {
+        showToast("导入失败 · " + err.message);
+      }
     });
 
     el.resetProgressBtn.addEventListener("click", () => {
-      if (!confirm("确定清空所有刷题记录、错题本和收藏吗？")) return;
-      appState = structuredCloneCompat(DEFAULT_STATE);
-      appState.hideBlankOptions = el.hideBlankToggle.checked;
-      saveState();
-      updateGlobalSummary();
-      startRound();
+      const { id, name } = quizSet;
+      ask("重置当前套题", "确定清空「" + name + "」的答题记录、错题、收藏、本地屏蔽和练习会话？",
+        "确认重置当前套题", () => replaceProgress([id]));
+    });
+    el.resetAllBtn.addEventListener("click", () => {
+      ask("重置全部套题", "确定清空全部套题的答题记录、错题、收藏、本地屏蔽和练习会话？",
+        "确认重置全部套题", () => replaceProgress(Object.keys(appState.sets)));
     });
 
     document.addEventListener("keydown", e => {
-      if (el.statsModal.classList.contains("open")) {
-        if (e.key === "Escape") closeStatsModal();
+      if (el.statsModal.open || el.actionDialog.open || mutatingQuestion ||
+          !currentDraw || el.questionView.classList.contains("hidden") ||
+          e.defaultPrevented || e.isComposing || e.target.closest?.("input, select, textarea, [contenteditable]") ||
+          e.ctrlKey || e.altKey || e.metaKey) return;
+
+      const advance = e.key === "Enter" || e.key === " ";
+      if (advance && e.target.closest?.("button:not(.opt-btn):not(#revealOptionsBtn):not(#nextBtn)")) return;
+      if (e.repeat) {
+        if (advance) e.preventDefault();
         return;
       }
-      if (!currentDraw || el.questionView.classList.contains("hidden")) return;
-      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
-
-      const keyMap = { "1": "A", "2": "B", "3": "C", "4": "D", "a": "A", "b": "B", "c": "C", "d": "D" };
-      const lower = e.key.toLowerCase();
-
-      if (!currentDraw.optionsRevealed && (e.key === " " || e.key === "Enter")) {
+      const keyMap = { "1": "A", "2": "B", "3": "C", "4": "D", a: "A", b: "B", c: "C", d: "D" };
+      if (!currentDraw.optionsRevealed && advance) {
         e.preventDefault();
         revealOptions();
-        return;
-      }
-
-      if (!currentDraw.answered && currentDraw.optionsRevealed && keyMap[lower]) {
+      } else if (!currentDraw.answered && currentDraw.optionsRevealed && keyMap[e.key.toLowerCase()]) {
         e.preventDefault();
-        submitAnswer(keyMap[lower]);
-        return;
-      }
-
-      if (currentDraw.answered && (e.key === "Enter" || e.key === " ")) {
+        submitAnswer(keyMap[e.key.toLowerCase()]);
+      } else if (currentDraw.answered && advance) {
         e.preventDefault();
         goNext();
       }
     });
-
-    // Boot
-    if (reconcileStateByFp()) {
-      saveState({ skipRemote: true });
+    function resumeSync() {
+      if (dirty && beaconVersion === changeVersion && remoteError?.code !== "SHRINK_GUARD") pullProgress();
     }
-    updateSyncModeUI();
-    initFilters();
-    updateGlobalSummary();
-    startRound();
-    detectSyncMode();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushProgress();
+      else resumeSync();
+    });
+    window.addEventListener("pagehide", flushProgress);
+    window.addEventListener("pageshow", resumeSync);
+
+    async function boot() {
+      const controls = [el.openStatsBtn, el.exportProgressBtn, el.importProgressBtn, el.resetProgressBtn, el.resetAllBtn];
+      controls.forEach(button => { button.disabled = true; });
+      reconcileAll();
+      if (Object.keys(stored).length) writeLocal();
+      if (httpMode) await pullProgress();
+      ready = true;
+      controls.forEach(button => { button.disabled = false; });
+      el.practiceControls.classList.remove("hidden");
+      renderActiveSet();
+      updateSaveIndicator();
+    }
+
+    boot();
   </script>
 </body>
 </html>

@@ -12,5 +12,6 @@ notes/review.zip
 # quiz 运行时缓存、个人进度与临时备份，不纳入版本库
 exam/quiz/__pycache__/
 exam/quiz/quiz_progress.json
+exam/quiz/quiz_progress.bak.json
 exam/quiz/stm32_quiz_progress.json
 exam/quiz/.deleted_trash.json

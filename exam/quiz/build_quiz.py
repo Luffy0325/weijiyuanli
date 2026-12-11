@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate STM32 quiz bank Markdown files, support delete/restore sync, and build stm32_quiz.html + 题库总表.md."""
+"""Validate STM32 quiz bank Markdown files (Set 1 & Set 2), support delete/restore sync, and build stm32_quiz.html + summaries."""
 
 from __future__ import annotations
 
@@ -13,12 +13,18 @@ import threading
 from pathlib import Path
 
 QUIZ_DIR = Path(__file__).resolve().parent
+REPO_ROOT = QUIZ_DIR.parent.parent
+REVIEW_DIR = REPO_ROOT / "notes" / "review"
+
 BANK_DIR = QUIZ_DIR / "bank"
+BANK_BASIC_DIR = QUIZ_DIR / "bank_basic"
 TEMPLATE_PATH = QUIZ_DIR / "template.html"
 OUT_HTML = QUIZ_DIR / "stm32_quiz.html"
 OUT_SUMMARY = QUIZ_DIR / "题库总表.md"
+OUT_SUMMARY_BASIC = QUIZ_DIR / "题库总表_基础套.md"
 TRASH_PATH = QUIZ_DIR / ".deleted_trash.json"
 PROGRESS_PATH = QUIZ_DIR / "quiz_progress.json"
+PROGRESS_BAK_PATH = QUIZ_DIR / "quiz_progress.bak.json"
 PLACEHOLDER = "__QUIZ_DATA_PLACEHOLDER__"
 
 CHAPTER_SPECS = [
@@ -33,6 +39,29 @@ CHAPTER_SPECS = [
 ]
 SPEC_BY_FILE = {fname: (code, name) for code, fname, name in CHAPTER_SPECS}
 SPEC_BY_CODE = {code: (fname, name) for code, fname, name in CHAPTER_SPECS}
+
+QUIZ_SETS = [
+    {
+        "id": "set1",
+        "name": "套题一 · 进阶综合",
+        "subtitle": "考纲重难点 + 模拟卷综合应用",
+        "dir": BANK_DIR,
+        "id_prefix": "CH",
+        "summary_path": OUT_SUMMARY,
+        "summary_title": "STM32 微机原理刷题题库总表（套题一 · 进阶综合）",
+    },
+    {
+        "id": "set2",
+        "name": "套题二 · 基础直白",
+        "subtitle": "讲义核心概念直问 + 基础计算",
+        "dir": BANK_BASIC_DIR,
+        "id_prefix": "B",
+        "summary_path": OUT_SUMMARY_BASIC,
+        "summary_title": "STM32 微机原理刷题题库总表（套题二 · 基础直白）",
+    },
+]
+SET_BY_ID = {s["id"]: s for s in QUIZ_SETS}
+SET_BY_PREFIX = {s["id_prefix"]: s for s in QUIZ_SETS}
 
 ALLOWED_TAGS = {"概念", "原填空", "计算", "代码", "易错"}
 
@@ -50,19 +79,161 @@ FORBIDDEN_OUT_OF_SCOPE_PATTERNS = [
     ("BASEPRI 0x40 争议题", re.compile(r"BASEPRI.{0,20}0x40|0x40.{0,20}BASEPRI", re.IGNORECASE)),
 ]
 
-HEADER_RE = re.compile(r"^##\s+(CH(\d{2})-(\d{3}))\s*$")
 TAG_RE = re.compile(r"^- \*\*标签\*\*：(.+)$")
 SOURCE_RE = re.compile(r"^- \*\*来源\*\*：(.+)$")
 OPT_RE = re.compile(r"^- ([A-D])\.\s+(.+)$")
 ANS_RE = re.compile(r"^- \*\*答案\*\*：\s*([A-D])\s*$")
 EXP_RE = re.compile(r"^- \*\*解析\*\*：(.+)$")
 ASM_FENCE_RE = re.compile(r"```asm\b", re.IGNORECASE)
+LATEX_DOLLAR_RE = re.compile(r"\$[^$\n]+\$")
+TRAILING_NOTE_RE = re.compile(r"（(?:融合|对应|教材|自测|模拟卷|PPT)[^（）]*）\s*$")
 
 _MUTATION_LOCK = threading.Lock()
+_REVIEW_INDEX_CACHE: dict[str, list[dict]] | None = None
 
 
 def normalize_text(text: str) -> str:
     return re.sub(r"\s+", "", text).lower()
+
+
+def _normalize_heading_title(title: str) -> str:
+    s = title.strip()
+    s = re.sub(r"【[^】]*】", "", s)
+    s = s.replace("★", "")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _strip_outer_parens(title: str) -> str:
+    return re.sub(r"（[^（）]*）\s*$", "", title).strip()
+
+
+def _load_review_heading_index() -> dict[str, list[dict]]:
+    global _REVIEW_INDEX_CACHE
+    if _REVIEW_INDEX_CACHE is not None:
+        return _REVIEW_INDEX_CACHE
+
+    index: dict[str, list[dict]] = {}
+    if not REVIEW_DIR.exists():
+        _REVIEW_INDEX_CACHE = index
+        return index
+
+    for md_path in sorted(REVIEW_DIR.glob("*.md")):
+        if md_path.name == "REVIEW_PROGRESS.md":
+            continue
+        entries: list[dict] = []
+        for line_no, line in enumerate(md_path.read_text(encoding="utf-8").splitlines(), start=1):
+            m = re.match(r"^(#{2,4})\s+(.+)$", line)
+            if not m:
+                continue
+            level = len(m.group(1))
+            raw_title = m.group(2).strip()
+            clean_title = _normalize_heading_title(raw_title)
+            no_paren = _strip_outer_parens(clean_title)
+            entries.append(
+                {
+                    "level": level,
+                    "line": line_no,
+                    "raw": raw_title,
+                    "clean": clean_title,
+                    "no_paren": no_paren,
+                    "raw_key": normalize_text(raw_title),
+                    "clean_key": normalize_text(clean_title),
+                    "no_paren_key": normalize_text(no_paren),
+                }
+            )
+        index[md_path.name] = entries
+
+    _REVIEW_INDEX_CACHE = index
+    return index
+
+
+def _heading_matches(entry: dict, seg: str) -> bool:
+    candidates = [seg.strip()]
+    stripped_note = TRAILING_NOTE_RE.sub("", seg.strip()).strip()
+    if stripped_note and stripped_note not in candidates:
+        candidates.append(stripped_note)
+
+    for cand in candidates:
+        clean_cand = _normalize_heading_title(cand)
+        keys = {normalize_text(cand), normalize_text(clean_cand)}
+        no_p = _strip_outer_parens(clean_cand)
+        if no_p:
+            keys.add(normalize_text(no_p))
+        if keys & {entry["raw_key"], entry["clean_key"], entry["no_paren_key"]}:
+            return True
+    return False
+
+
+def _validate_single_ref_path(clause: str, review_index: dict[str, list[dict]]) -> str | None:
+    parts = [p.strip() for p in clause.split(">")]
+    if len(parts) < 2:
+        return f"来源路径缺少 `文件名.md > 标题` 层级: {clause}"
+
+    fname = parts[0]
+    if fname not in review_index:
+        return f"来源文件不存在于 notes/review/: {fname}"
+
+    entries = review_index[fname]
+    headings = parts[1:]
+    # Strip trailing parenthetical exam note on the final segment if present
+    start_idx = 0
+    end_limit = len(entries)
+    prev_level = 0
+
+    for seg in headings:
+        if not seg:
+            return f"来源路径包含空标题段: {clause}"
+        matched_idx = None
+        for idx in range(start_idx, end_limit):
+            ent = entries[idx]
+            if prev_level and ent["level"] <= prev_level:
+                break
+            if _heading_matches(ent, seg):
+                matched_idx = idx
+                break
+        if matched_idx is None:
+            return f"在 `{fname}` 中未找到匹配标题 `{seg}`（完整来源: {clause}）"
+        prev_level = entries[matched_idx]["level"]
+        start_idx = matched_idx + 1
+        # Narrow end_limit to the end of this matched heading's subtree
+        next_limit = end_limit
+        for j in range(start_idx, end_limit):
+            if entries[j]["level"] <= prev_level:
+                next_limit = j
+                break
+        end_limit = next_limit
+
+    return None
+
+
+def validate_source_citation(source_raw: str) -> list[str]:
+    if not source_raw or source_raw in {"教材", "见教材"}:
+        return ["`- **来源**：` 缺失或过于笼统"]
+
+    review_index = _load_review_heading_index()
+    if not review_index:
+        return ["无法读取 notes/review/ 讲义目录以校验来源"]
+
+    clauses = [c.strip() for c in source_raw.split("；") if c.strip()]
+    if not clauses:
+        return ["`- **来源**：` 为空"]
+
+    errs: list[str] = []
+    first_err = _validate_single_ref_path(clauses[0], review_index)
+    if first_err:
+        errs.append(first_err)
+
+    for extra in clauses[1:]:
+        body = extra[2:].strip() if extra.startswith("另见") else extra
+        if ">" in body or body.endswith(".md"):
+            e = _validate_single_ref_path(body, review_index)
+            if e:
+                errs.append(e)
+        elif not re.match(r"^(?:对应|融合|教材习题|自测|模拟卷|PPT)", body):
+            errs.append(f"附加来源格式无法识别（应为 `另见 文件名.md > 标题` 或 `对应/融合...`）: {extra}")
+
+    return errs
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -71,21 +242,28 @@ def atomic_write_text(path: Path, content: str) -> None:
     tmp_path.replace(path)
 
 
+def _header_regex(id_prefix: str) -> re.Pattern[str]:
+    return re.compile(rf"^##\s+({re.escape(id_prefix)}(\d{{2}})-(\d{{3}}))\s*$")
+
+
 def parse_chapter_file(
     path: Path,
     expected_code: str | None = None,
+    id_prefix: str = "CH",
     allow_empty: bool = False,
+    check_source: bool = True,
 ) -> tuple[list[dict], list[str]]:
     errors: list[str] = []
     if not path.exists():
         return [], [f"文件不存在: {path}"]
 
+    header_re = _header_regex(id_prefix)
     lines = path.read_text(encoding="utf-8").splitlines()
     blocks: list[tuple[int, str, str, str, list[str]]] = []
     cur_header: tuple[int, str, str, str, list[str]] | None = None
 
     for idx, line in enumerate(lines, start=1):
-        m = HEADER_RE.match(line)
+        m = header_re.match(line)
         if m:
             if cur_header is not None:
                 blocks.append(cur_header)
@@ -98,14 +276,14 @@ def parse_chapter_file(
     if not blocks:
         if allow_empty:
             return [], []
-        return [], [f"{path.name}: 未解析到任何 `## CHxx-nnn` 题目块"]
+        return [], [f"{path.name}: 未解析到任何 `## {id_prefix}xx-nnn` 题目块"]
 
     questions: list[dict] = []
     seen_ids: set[str] = set()
     for line_no, qid, ch_code, _num_str, body in blocks:
         loc = f"{path.name}:{line_no} ({qid})"
         if expected_code and ch_code != expected_code:
-            errors.append(f"{loc}: 章节号 CH{ch_code} 与文件所属章节 CH{expected_code} 不一致")
+            errors.append(f"{loc}: 章节号 {id_prefix}{ch_code} 与文件所属章节 {id_prefix}{expected_code} 不一致")
         if qid in seen_ids:
             errors.append(f"{loc}: 题号重复")
         seen_ids.add(qid)
@@ -116,7 +294,7 @@ def parse_chapter_file(
         answer: str | None = None
         explanation_lines: list[str] = []
         stem_lines: list[str] = []
-        stage = "meta"  # meta -> stem -> opts -> post
+        stage = "meta"
 
         for b_line in body:
             if stage == "meta":
@@ -173,7 +351,10 @@ def parse_chapter_file(
             if bad_tags:
                 errors.append(f"{loc}: 存在非法标签 {bad_tags}，允许值为 {sorted(ALLOWED_TAGS)}")
 
-        if not source_raw or source_raw in {"教材", "见教材"}:
+        if check_source:
+            for src_err in validate_source_citation(source_raw or ""):
+                errors.append(f"{loc}: {src_err}")
+        elif not source_raw or source_raw in {"教材", "见教材"}:
             errors.append(f"{loc}: `- **来源**：` 缺失或过于笼统")
 
         stem = "\n".join(stem_lines).strip()
@@ -207,6 +388,8 @@ def parse_chapter_file(
         combined = "\n".join([stem, *options.values(), explanation])
         if ASM_FENCE_RE.search(combined):
             errors.append(f"{loc}: 不允许出现汇编代码片段（检测到 ```asm）")
+        if id_prefix == "B" and LATEX_DOLLAR_RE.search(combined):
+            errors.append(f"{loc}: 套题二不允许包含未渲染的 LaTeX `$...$` 公式，请改用普通文本或反引号")
         for label, pat in FORBIDDEN_OUT_OF_SCOPE_PATTERNS:
             if pat.search(combined):
                 errors.append(f"{loc}: 疑似出现考纲禁区关键词 [{label}]")
@@ -236,11 +419,12 @@ def parse_chapter_file(
     return questions, errors
 
 
-def write_summary_md(chapters_meta: list[dict], questions: list[dict]) -> None:
+def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[dict]) -> None:
+    rel_dir = set_cfg["dir"].name
     lines = [
-        "# STM32 微机原理刷题题库总表",
+        f"# {set_cfg['summary_title']}",
         "",
-        f"> 由 `build_quiz.py` 自动从 `bank/*.md` 汇总生成，共 **{len(questions)}** 题。请勿手动编辑本文件。",
+        f"> 由 `build_quiz.py` 自动从 `{rel_dir}/*.md` 汇总生成，共 **{len(questions)}** 题。请勿手动编辑本文件。",
         "",
         "## 章节分布",
         "",
@@ -278,35 +462,71 @@ def write_summary_md(chapters_meta: list[dict], questions: list[dict]) -> None:
             ]
         )
 
-    atomic_write_text(OUT_SUMMARY, "\n".join(lines))
+    atomic_write_text(set_cfg["summary_path"], "\n".join(lines))
 
 
-def build_all(allow_empty_chapter: bool = False) -> int:
+def get_set_stats() -> list[dict]:
+    stats: list[dict] = []
+    for set_cfg in QUIZ_SETS:
+        set_dir: Path = set_cfg["dir"]
+        if not set_dir.exists():
+            continue
+        total = 0
+        for code, fname, _ in CHAPTER_SPECS:
+            fpath = set_dir / fname
+            if fpath.exists():
+                qs, _ = parse_chapter_file(
+                    fpath,
+                    expected_code=code,
+                    id_prefix=set_cfg["id_prefix"],
+                    allow_empty=True,
+                    check_source=False,
+                )
+                total += len(qs)
+        stats.append({"id": set_cfg["id"], "name": set_cfg["name"], "total": total})
+    return stats
+
+
+def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> int:
     if not TEMPLATE_PATH.exists():
         print(f"[ERROR] 缺少前端模板: {TEMPLATE_PATH}", file=sys.stderr)
         return 1
 
     all_errors: list[str] = []
-    all_questions: list[dict] = []
-    chapters_meta: list[dict] = []
+    built_sets: list[tuple[dict, list[dict], list[dict]]] = []
 
-    for code, fname, name in CHAPTER_SPECS:
-        fpath = BANK_DIR / fname
-        qs, errs = parse_chapter_file(fpath, expected_code=code, allow_empty=allow_empty_chapter)
-        all_errors.extend(errs)
-        all_questions.extend(qs)
-        chapters_meta.append({"code": code, "name": name, "count": len(qs)})
+    for set_cfg in QUIZ_SETS:
+        set_dir: Path = set_cfg["dir"]
+        if set_cfg["id"] != "set1" and not set_dir.exists():
+            continue
 
-    seen_ids: set[str] = set()
-    seen_stems: dict[str, str] = {}
-    for q in all_questions:
-        if q["id"] in seen_ids:
-            all_errors.append(f"全库题号重复: {q['id']}")
-        seen_ids.add(q["id"])
-        ns = normalize_text(q["stem"])
-        if ns in seen_stems:
-            all_errors.append(f"跨章题干重复: {q['id']} 与 {seen_stems[ns]}")
-        seen_stems[ns] = q["id"]
+        set_questions: list[dict] = []
+        chapters_meta: list[dict] = []
+        for code, fname, name in CHAPTER_SPECS:
+            fpath = set_dir / fname
+            qs, errs = parse_chapter_file(
+                fpath,
+                expected_code=code,
+                id_prefix=set_cfg["id_prefix"],
+                allow_empty=allow_empty_chapter,
+                check_source=check_source,
+            )
+            all_errors.extend(f"[{set_cfg['id']}] {e}" for e in errs)
+            set_questions.extend(qs)
+            chapters_meta.append({"code": code, "name": name, "count": len(qs)})
+
+        seen_ids: set[str] = set()
+        seen_stems: dict[str, str] = {}
+        for q in set_questions:
+            if q["id"] in seen_ids:
+                all_errors.append(f"[{set_cfg['id']}] 全套题号重复: {q['id']}")
+            seen_ids.add(q["id"])
+            ns = normalize_text(q["stem"])
+            if ns in seen_stems:
+                all_errors.append(f"[{set_cfg['id']}] 跨章题干重复: {q['id']} 与 {seen_stems[ns]}")
+            seen_stems[ns] = q["id"]
+
+        built_sets.append((set_cfg, chapters_meta, set_questions))
 
     if all_errors:
         print(f"[FAILED] 共发现 {len(all_errors)} 处错误：", file=sys.stderr)
@@ -314,10 +534,21 @@ def build_all(allow_empty_chapter: bool = False) -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
+    total_all = sum(len(qs) for _, _, qs in built_sets)
+    sets_payload = [
+        {
+            "id": cfg["id"],
+            "name": cfg["name"],
+            "subtitle": cfg["subtitle"],
+            "chapters": ch_meta,
+            "questions": qs,
+        }
+        for cfg, ch_meta, qs in built_sets
+    ]
+
     payload = {
-        "meta": {"total": len(all_questions), "version": 2},
-        "chapters": chapters_meta,
-        "questions": all_questions,
+        "meta": {"version": 3, "defaultSet": "set1", "total": total_all},
+        "sets": sets_payload,
     }
     json_str = json.dumps(payload, ensure_ascii=False).replace("</script>", "<\\/script>")
 
@@ -327,13 +558,36 @@ def build_all(allow_empty_chapter: bool = False) -> int:
         return 1
 
     atomic_write_text(OUT_HTML, template.replace(PLACEHOLDER, json_str, 1))
-    write_summary_md(chapters_meta, all_questions)
-    print(f"[OK] 校验通过！共 {len(all_questions)} 题 -> 已生成 {OUT_HTML.name} 与 {OUT_SUMMARY.name}")
+    summary_names: list[str] = []
+    for cfg, ch_meta, qs in built_sets:
+        write_summary_md(cfg, ch_meta, qs)
+        summary_names.append(f"{cfg['summary_path'].name}({len(qs)}题)")
+
+    print(f"[OK] 校验通过！共 {total_all} 题 -> 已生成 {OUT_HTML.name} 与 {' / '.join(summary_names)}")
     return 0
 
 
-def _split_raw_blocks(text: str) -> tuple[str, list[tuple[str, str]]]:
-    matches = list(re.finditer(r"(?m)^##\s+(CH\d{2}-\d{3})\s*$", text))
+def _resolve_set_for_id(qid: str, set_id: str | None = None) -> tuple[dict, str]:
+    raw_id = str(qid).strip()
+    if set_id:
+        if set_id not in SET_BY_ID:
+            raise KeyError(f"未知套题 ID: {set_id}")
+        cfg = SET_BY_ID[set_id]
+        prefix = cfg["id_prefix"]
+        m = re.match(rf"^{re.escape(prefix)}(\d{{2}})-(\d{{3}})$", raw_id)
+        if not m:
+            raise ValueError(f"题号 {raw_id} 与套题 {set_id} 前缀 `{prefix}` 不匹配")
+        return cfg, m.group(1)
+
+    for prefix, cfg in SET_BY_PREFIX.items():
+        m = re.match(rf"^{re.escape(prefix)}(\d{{2}})-(\d{{3}})$", raw_id)
+        if m:
+            return cfg, m.group(1)
+    raise ValueError(f"非法题号格式: {qid}")
+
+
+def _split_raw_blocks(text: str, id_prefix: str) -> tuple[str, list[tuple[str, str]]]:
+    matches = list(re.finditer(rf"(?m)^##\s+({re.escape(id_prefix)}\d{{2}}-\d{{3}})\s*$", text))
     if not matches:
         return text, []
     preamble = text[: matches[0].start()]
@@ -358,21 +612,38 @@ def _save_trash(entries: list[dict]) -> None:
     atomic_write_text(TRASH_PATH, json.dumps(entries, ensure_ascii=False, indent=2))
 
 
-def delete_question_by_id(qid: str) -> dict:
-    """Remove a question block from bank/*.md, back it up in .deleted_trash.json, and rebuild outputs."""
-    m = re.match(r"^CH(\d{2})-(\d{3})$", str(qid).strip())
-    if not m:
-        raise ValueError(f"非法题号格式: {qid}")
-    code = m.group(1)
+def _write_bank_edit(path, old_text, new_text, old_trash, new_trash, *, deleting):
+    if deleting:
+        _save_trash(new_trash)
+    try:
+        atomic_write_text(path, new_text)
+        if build_all(allow_empty_chapter=True, check_source=False) != 0:
+            raise RuntimeError("修改题库后重建校验失败")
+        if not deleting:
+            _save_trash(new_trash)
+    except Exception:
+        atomic_write_text(path, old_text)
+        if deleting:
+            _save_trash(old_trash)
+        if build_all(allow_empty_chapter=True, check_source=False) != 0:
+            raise RuntimeError("题库原文件已恢复，网页重建失败")
+        raise
+
+
+def delete_question_by_id(qid: str, set_id: str | None = None) -> dict:
+    """Remove a question block from the target set's Markdown file, back up to .deleted_trash.json, and rebuild outputs."""
+    cfg, code = _resolve_set_for_id(qid, set_id=set_id)
     if code not in SPEC_BY_CODE:
-        raise KeyError(f"未知章节号: CH{code}")
+        raise KeyError(f"未知章节号: {cfg['id_prefix']}{code}")
 
     fname, _ = SPEC_BY_CODE[code]
-    fpath = BANK_DIR / fname
+    fpath = cfg["dir"] / fname
+    if not fpath.exists():
+        raise LookupError(f"题库文件不存在: {fpath}")
 
     with _MUTATION_LOCK:
         old_text = fpath.read_text(encoding="utf-8")
-        preamble, blocks = _split_raw_blocks(old_text)
+        preamble, blocks = _split_raw_blocks(old_text, cfg["id_prefix"])
         removed_raw = None
         kept_blocks: list[str] = []
         for bid, btext in blocks:
@@ -389,38 +660,37 @@ def delete_question_by_id(qid: str) -> dict:
             new_text += "\n"
 
         trash = _load_trash()
-        trash.append(
+        new_trash = trash + [
             {
                 "id": qid,
+                "set": cfg["id"],
                 "chapter": code,
                 "filename": fname,
                 "raw_block": removed_raw,
                 "deleted_at": dt.datetime.now().isoformat(timespec="seconds"),
             }
+        ]
+        _write_bank_edit(fpath, old_text, new_text, trash, new_trash, deleting=True)
+        total = sum(
+            len(parse_chapter_file(cfg["dir"] / f, expected_code=c, id_prefix=cfg["id_prefix"], allow_empty=True, check_source=False)[0])
+            for c, f, _ in CHAPTER_SPECS
+            if (cfg["dir"] / f).exists()
         )
-        atomic_write_text(fpath, new_text)
-        if build_all(allow_empty_chapter=True) != 0:
-            atomic_write_text(fpath, old_text)
-            raise RuntimeError("删除后重建校验失败，已回滚原文件")
-        _save_trash(trash)
-        total = sum(len(parse_chapter_file(BANK_DIR / f, expected_code=c, allow_empty=True)[0]) for c, f, _ in CHAPTER_SPECS)
-        return {"ok": True, "id": qid, "total": total}
+        return {"ok": True, "id": qid, "setId": cfg["id"], "total": total}
 
 
-def restore_question_by_id(qid: str) -> dict:
+def restore_question_by_id(qid: str, set_id: str | None = None) -> dict:
     """Restore the most recently deleted block for qid from .deleted_trash.json and rebuild outputs."""
-    m = re.match(r"^CH(\d{2})-(\d{3})$", str(qid).strip())
-    if not m:
-        raise ValueError(f"非法题号格式: {qid}")
-    code = m.group(1)
+    cfg, code = _resolve_set_for_id(qid, set_id=set_id)
     if code not in SPEC_BY_CODE:
-        raise KeyError(f"未知章节号: CH{code}")
+        raise KeyError(f"未知章节号: {cfg['id_prefix']}{code}")
 
     with _MUTATION_LOCK:
         trash = _load_trash()
         idx = None
         for i in range(len(trash) - 1, -1, -1):
-            if trash[i].get("id") == qid:
+            entry_set = trash[i].get("set") or "set1"
+            if trash[i].get("id") == qid and entry_set == cfg["id"]:
                 idx = i
                 break
         if idx is None:
@@ -428,9 +698,9 @@ def restore_question_by_id(qid: str) -> dict:
 
         entry = trash[idx]
         fname = entry.get("filename") or SPEC_BY_CODE[code][0]
-        fpath = BANK_DIR / fname
+        fpath = cfg["dir"] / fname
         old_text = fpath.read_text(encoding="utf-8")
-        preamble, blocks = _split_raw_blocks(old_text)
+        preamble, blocks = _split_raw_blocks(old_text, cfg["id_prefix"])
         if any(bid == qid for bid, _ in blocks):
             raise ValueError(f"题库中已存在 {qid}，无需重复恢复")
 
@@ -446,7 +716,6 @@ def restore_question_by_id(qid: str) -> dict:
             return int(item[0].split("-")[1])
 
         merged.sort(key=_sort_key)
-        # Ensure clean blank-line separation between adjacent blocks
         rendered = []
         for idx_b, (_, btext) in enumerate(merged):
             clean = btext.rstrip("\n")
@@ -454,53 +723,254 @@ def restore_question_by_id(qid: str) -> dict:
         pre = preamble.rstrip("\n") + ("\n\n" if preamble.strip() else "")
         new_text = pre + "".join(rendered)
 
-        atomic_write_text(fpath, new_text)
-        if build_all(allow_empty_chapter=True) != 0:
-            atomic_write_text(fpath, old_text)
-            raise RuntimeError("恢复后重建校验失败，已回滚原文件")
-        trash.pop(idx)
-        _save_trash(trash)
-        total = sum(len(parse_chapter_file(BANK_DIR / f, expected_code=c, allow_empty=True)[0]) for c, f, _ in CHAPTER_SPECS)
-        return {"ok": True, "id": qid, "total": total}
+        _write_bank_edit(fpath, old_text, new_text, trash, trash[:idx] + trash[idx + 1:], deleting=False)
+        total = sum(
+            len(parse_chapter_file(cfg["dir"] / f, expected_code=c, id_prefix=cfg["id_prefix"], allow_empty=True, check_source=False)[0])
+            for c, f, _ in CHAPTER_SPECS
+            if (cfg["dir"] / f).exists()
+        )
+        return {"ok": True, "id": qid, "setId": cfg["id"], "total": total}
+
+
+def _empty_set_progress() -> dict:
+    return {"attempted": {}, "wrongIds": [], "starIds": [], "hiddenIds": [], "byFp": {}}
+
+
+def _normalize_set_progress(raw: dict | None) -> dict:
+    if not isinstance(raw, dict):
+        return _empty_set_progress()
+    attempted = raw.get("attempted")
+    if not isinstance(attempted, dict):
+        attempted = {}
+    clean_attempted: dict[str, dict] = {}
+    for qid, rec in attempted.items():
+        if not isinstance(rec, dict):
+            continue
+        clean_attempted[str(qid)] = {
+            "lastCorrect": bool(rec.get("lastCorrect")),
+            "attempts": int(rec.get("attempts", 0) or 0),
+            "wrongCount": int(rec.get("wrongCount", 0) or 0),
+        }
+
+    def _dedup_list(val) -> list[str]:
+        if not isinstance(val, list):
+            return []
+        seen: set[str] = set()
+        out: list[str] = []
+        for item in val:
+            s = str(item)
+            if s not in seen:
+                seen.add(s)
+                out.append(s)
+        return out
+
+    by_fp = raw.get("byFp")
+    clean_fp: dict[str, dict] = {}
+    if isinstance(by_fp, dict):
+        for fp, rec in by_fp.items():
+            if not isinstance(rec, dict):
+                continue
+            clean_fp[str(fp)] = {
+                "lastCorrect": bool(rec.get("lastCorrect")),
+                "attempts": int(rec.get("attempts", 0) or 0),
+                "wrongCount": int(rec.get("wrongCount", 0) or 0),
+                "wrong": bool(rec.get("wrong")),
+                "star": bool(rec.get("star")),
+                "hidden": bool(rec.get("hidden")),
+            }
+
+    return {
+        "attempted": clean_attempted,
+        "wrongIds": _dedup_list(raw.get("wrongIds")),
+        "starIds": _dedup_list(raw.get("starIds")),
+        "hiddenIds": _dedup_list(raw.get("hiddenIds")),
+        "byFp": clean_fp,
+    }
+
+
+def normalize_progress_state(raw: dict | None) -> dict:
+    """Normalize v1/v2 flat progress or v3 per-set progress into canonical v3 shape."""
+    base = {
+        "activeSet": "set1",
+        "hideBlankOptions": False,
+        "sets": {sid: _empty_set_progress() for sid in SET_BY_ID},
+    }
+    if not isinstance(raw, dict):
+        return base
+
+    state = raw.get("state") if isinstance(raw.get("state"), dict) else raw
+    if not isinstance(state, dict):
+        return base
+
+    base["hideBlankOptions"] = bool(state.get("hideBlankOptions", False))
+    active = state.get("activeSet")
+    if isinstance(active, str) and active in SET_BY_ID:
+        base["activeSet"] = active
+
+    raw_sets = state.get("sets")
+    if isinstance(raw_sets, dict):
+        for sid, sdata in raw_sets.items():
+            if isinstance(sdata, dict):
+                base["sets"][str(sid)] = _normalize_set_progress(sdata)
+    elif any(k in state for k in ("attempted", "wrongIds", "starIds", "hiddenIds", "byFp")):
+        # Legacy v1/v2 flat structure belongs to set1
+        base["sets"]["set1"] = _normalize_set_progress(state)
+
+    return base
+
+
+def _merge_set_progress(a_raw: dict, b_raw: dict) -> dict:
+    a = _normalize_set_progress(a_raw)
+    b = _normalize_set_progress(b_raw)
+    merged = _empty_set_progress()
+
+    for qid in set(a["attempted"]) | set(b["attempted"]):
+        ra = a["attempted"].get(qid)
+        rb = b["attempted"].get(qid)
+        if ra and rb:
+            att_a = int(ra.get("attempts", 0))
+            att_b = int(rb.get("attempts", 0))
+            pick = rb if att_b > att_a else ra
+            merged["attempted"][qid] = {
+                "lastCorrect": bool(pick.get("lastCorrect")),
+                "attempts": max(att_a, att_b),
+                "wrongCount": max(int(ra.get("wrongCount", 0)), int(rb.get("wrongCount", 0))),
+            }
+        else:
+            merged["attempted"][qid] = dict(ra or rb)
+
+    a_wrong = set(a["wrongIds"])
+    b_wrong = set(b["wrongIds"])
+    seen_wrong: set[str] = set()
+    for qid in a["wrongIds"] + b["wrongIds"]:
+        if qid in seen_wrong:
+            continue
+        seen_wrong.add(qid)
+        ra = a["attempted"].get(qid)
+        rb = b["attempted"].get(qid)
+        if ra and rb:
+            use_b = int(rb.get("attempts", 0)) > int(ra.get("attempts", 0))
+            if (qid in b_wrong) if use_b else (qid in a_wrong):
+                merged["wrongIds"].append(qid)
+        else:
+            merged["wrongIds"].append(qid)
+
+    merged["starIds"] = list(dict.fromkeys(a["starIds"] + b["starIds"]))
+    merged["hiddenIds"] = list(dict.fromkeys(a["hiddenIds"] + b["hiddenIds"]))
+
+    for fp in set(a["byFp"]) | set(b["byFp"]):
+        fa = a["byFp"].get(fp)
+        fb = b["byFp"].get(fp)
+        if fa and fb:
+            att_a = int(fa.get("attempts", 0))
+            att_b = int(fb.get("attempts", 0))
+            pick = fb if att_b > att_a else fa
+            merged["byFp"][fp] = {
+                "lastCorrect": bool(pick.get("lastCorrect")),
+                "attempts": max(att_a, att_b),
+                "wrongCount": max(int(fa.get("wrongCount", 0)), int(fb.get("wrongCount", 0))),
+                "wrong": bool(pick.get("wrong")),
+                "star": bool(fa.get("star") or fb.get("star")),
+                "hidden": bool(fa.get("hidden") or fb.get("hidden")),
+            }
+        else:
+            merged["byFp"][fp] = dict(fa or fb)
+
+    return merged
+
+
+def merge_progress_states(primary_raw: dict, secondary_raw: dict) -> dict:
+    a = normalize_progress_state(primary_raw)
+    b = normalize_progress_state(secondary_raw)
+    all_sids = list(dict.fromkeys(list(a["sets"].keys()) + list(b["sets"].keys())))
+    merged_sets = {
+        sid: _merge_set_progress(a["sets"].get(sid), b["sets"].get(sid))
+        for sid in all_sids
+    }
+    return {
+        "activeSet": b.get("activeSet") if b.get("activeSet") in SET_BY_ID else a.get("activeSet", "set1"),
+        "hideBlankOptions": bool(a.get("hideBlankOptions") or b.get("hideBlankOptions")),
+        "sets": merged_sets,
+    }
+
+
+def _has_set_shrink(existing: dict, incoming: dict) -> bool:
+    for sid, sdata in existing.get("sets", {}).items():
+        old_att = len(sdata.get("attempted", {}))
+        new_att = len(incoming.get("sets", {}).get(sid, {}).get("attempted", {}))
+        if new_att < old_att:
+            return True
+    return False
 
 
 def load_progress_file() -> dict | None:
-    """Load persisted user progress JSON from disk if present."""
+    """Load persisted user progress JSON from disk if present, returning normalized v3 state."""
     with _MUTATION_LOCK:
         if not PROGRESS_PATH.exists():
             return None
         try:
-            data = json.loads(PROGRESS_PATH.read_text(encoding="utf-8"))
+            raw = json.loads(PROGRESS_PATH.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             return None
-        return data if isinstance(data, dict) else None
+        if not isinstance(raw, dict):
+            return None
+        return normalize_progress_state(raw)
 
 
-def save_progress_file(state: dict) -> None:
-    """Atomically persist normalized user progress JSON to quiz_progress.json."""
+def save_progress_file(state: dict, allow_shrink: bool = False) -> dict:
+    """Atomically persist normalized v3 user progress JSON with per-set shrink guard and rolling backup."""
     if not isinstance(state, dict):
         raise ValueError("progress state must be an object")
-    payload = {
-        "version": 2,
-        "updatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "state": state,
-    }
+
+    incoming = normalize_progress_state(state)
+
     with _MUTATION_LOCK:
+        existing = None
+        if PROGRESS_PATH.exists():
+            try:
+                old_raw = json.loads(PROGRESS_PATH.read_text(encoding="utf-8"))
+                if isinstance(old_raw, dict):
+                    existing = normalize_progress_state(old_raw)
+            except Exception:  # noqa: BLE001
+                existing = None
+
+        final_state = incoming
+        if existing is not None and not allow_shrink and _has_set_shrink(existing, incoming):
+            final_state = merge_progress_states(existing, incoming)
+
+        if PROGRESS_PATH.exists():
+            try:
+                PROGRESS_BAK_PATH.write_text(PROGRESS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
+
+        payload = {
+            "version": 3,
+            "updatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "state": final_state,
+        }
         atomic_write_text(PROGRESS_PATH, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        return final_state
 
 
-def check_files(paths: list[str]) -> int:
+def check_files(paths: list[str], check_source: bool = True) -> int:
     all_errors: list[str] = []
     total_q = 0
     for raw in paths:
         p = Path(raw).resolve()
         spec = SPEC_BY_FILE.get(p.name)
         exp_code, _ = spec if spec else (None, None)
-        qs, errs = parse_chapter_file(p, expected_code=exp_code)
+        id_prefix = "B" if "bank_basic" in p.parts else "CH"
+        qs, errs = parse_chapter_file(
+            p,
+            expected_code=exp_code,
+            id_prefix=id_prefix,
+            check_source=check_source,
+        )
         all_errors.extend(errs)
         total_q += len(qs)
         if not errs:
-            print(f"[OK] {p.name}: {len(qs)} 题校验通过")
+            print(f"[OK] {p.parent.name}/{p.name}: {len(qs)} 题校验通过")
 
     if all_errors:
         print(f"[FAILED] 校验发现 {len(all_errors)} 处错误：", file=sys.stderr)
@@ -514,11 +984,14 @@ def check_files(paths: list[str]) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate quiz bank .md files and compile stm32_quiz.html")
-    parser.add_argument("--check", nargs="+", metavar="FILE", help="Validate one or more chapter bank .md files")
+    parser.add_argument("--check", nargs="*", metavar="FILE", help="Validate both banks or the specified chapter files")
+    parser.add_argument("--skip-source-check", action="store_true", help="Skip strict notes/review/ heading verification")
     args = parser.parse_args()
-    if args.check:
-        return check_files(args.check)
-    return build_all()
+    check_source = not args.skip_source_check
+    if args.check is not None:
+        paths = args.check or [str(cfg["dir"] / fname) for cfg in QUIZ_SETS for _, fname, _ in CHAPTER_SPECS]
+        return check_files(paths, check_source=check_source)
+    return build_all(check_source=check_source)
 
 
 if __name__ == "__main__":

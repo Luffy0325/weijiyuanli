@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+import threading
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,8 +19,41 @@ if str(QUIZ_DIR) not in sys.path:
 
 import build_quiz  # noqa: E402
 
+VERSION = 3
+PROGRESS_LOCK = threading.Lock()
+SET_PROGRESS_FIELDS = {"attempted", "wrongIds", "starIds", "hiddenIds", "deletedIds", "byFp", "session"}
+
+# Preserve sessions inside the builder's existing atomic write and rolling backup.
+_normalize_builder_state = build_quiz.normalize_progress_state
+
+
+def _normalize_state_with_sessions(raw):
+    normalized = _normalize_builder_state(raw)
+    if isinstance(raw, dict):
+        state = raw["state"] if isinstance(raw.get("state"), dict) else raw
+        sets = state.get("sets")
+        for sid, source in (sets if isinstance(sets, dict) else {"set1": state}).items():
+            sid = str(sid)
+            if sid not in normalized["sets"] or not isinstance(source, dict):
+                continue
+            progress = normalized["sets"][sid]
+            if isinstance(source.get("deletedIds"), list):
+                progress["hiddenIds"] = list(dict.fromkeys(progress["hiddenIds"] + [str(item) for item in source["deletedIds"]]))
+            if isinstance(source.get("session"), dict):
+                progress["session"] = source["session"]
+    return normalized
+
+
+build_quiz.normalize_progress_state = _normalize_state_with_sessions
+
+
+def progress_revision(state):
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode("utf-8")).hexdigest()
+
 
 class QuizHandler(BaseHTTPRequestHandler):
+    timeout = 10
+
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         print(f"[QuizServer] {self.address_string()} - {format % args}")
 
@@ -39,19 +74,32 @@ class QuizHandler(BaseHTTPRequestHandler):
         if length <= 0 or length > 1048576:
             raise ValueError("Invalid request body length")
         body = self.rfile.read(length)
-        data = json.loads(body.decode("utf-8"))
+        if len(body) != length:
+            raise ValueError("Incomplete request body")
+        # sendBeacon sends the same UTF-8 JSON as text/plain.
+        try:
+            data = json.loads(body.decode("utf-8"))
+            json.dumps(data, allow_nan=False, ensure_ascii=False).encode("utf-8")
+        except RecursionError as exc:
+            raise ValueError("JSON 嵌套过深") from exc
         if not isinstance(data, dict):
             raise ValueError("JSON body must be an object")
         return data
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
+        try:
+            self._get(path)
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+
+    def _get(self, path: str) -> None:
         if path in {"/", "/stm32_quiz.html"}:
-            html_path = build_quiz.OUT_HTML
-            if not html_path.exists():
+            try:
+                raw = build_quiz.OUT_HTML.read_bytes()
+            except FileNotFoundError:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "stm32_quiz.html 不存在"})
                 return
-            raw = html_path.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -61,20 +109,19 @@ class QuizHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            total = sum(
-                len(build_quiz.parse_chapter_file(build_quiz.BANK_DIR / f, expected_code=c, allow_empty=True)[0])
-                for c, f, _ in build_quiz.CHAPTER_SPECS
-            )
-            self._send_json(HTTPStatus.OK, {"ok": True, "mode": "sync", "total": total})
+            sets = build_quiz.get_set_stats()
+            self._send_json(HTTPStatus.OK, {
+                "ok": True, "mode": "sync", "version": VERSION, "sets": sets,
+                "total": sum(item["total"] for item in sets),
+            })
             return
 
         if path == "/api/progress":
-            saved = build_quiz.load_progress_file()
-            state = saved.get("state") if isinstance(saved, dict) and isinstance(saved.get("state"), dict) else saved
-            self._send_json(
-                HTTPStatus.OK,
-                {"ok": True, "exists": isinstance(state, dict), "state": state if isinstance(state, dict) else None},
-            )
+            with PROGRESS_LOCK:
+                state = build_quiz.load_progress_file()
+            self._send_json(HTTPStatus.OK, {
+                "ok": True, "exists": state is not None, "state": state, "revision": progress_revision(state),
+            })
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
@@ -88,27 +135,98 @@ class QuizHandler(BaseHTTPRequestHandler):
         try:
             data = self._read_json_body()
             if path == "/api/progress":
-                state = data.get("state") if isinstance(data.get("state"), dict) else data
-                if not isinstance(state, dict) or not isinstance(state.get("attempted"), dict):
-                    raise ValueError("缺少有效的进度对象")
-                build_quiz.save_progress_file(state)
-                self._send_json(HTTPStatus.OK, {"ok": True})
+                self._save_progress(data)
                 return
 
-            qid = str(data.get("id", "")).strip()
-            if not qid:
+            qid = data.get("id")
+            if not isinstance(qid, str) or not qid.strip():
                 raise ValueError("缺少参数 id")
-            if path == "/api/delete":
-                result = build_quiz.delete_question_by_id(qid)
-            else:
-                result = build_quiz.restore_question_by_id(qid)
-            self._send_json(HTTPStatus.OK, result)
-        except LookupError as exc:
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
+            set_id = data.get("setId")
+            if set_id is not None and (not isinstance(set_id, str) or set_id not in build_quiz.SET_BY_ID):
+                raise ValueError("未知套题 ID")
+            mutate = build_quiz.delete_question_by_id if path == "/api/delete" else build_quiz.restore_question_by_id
+            self._send_json(HTTPStatus.OK, mutate(qid.strip(), set_id=set_id))
         except (ValueError, KeyError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+        except LookupError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
         except Exception as exc:  # noqa: BLE001
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+
+    def _save_progress(self, payload: dict) -> None:
+        state = payload.get("state", payload)
+        if not isinstance(state, dict):
+            raise ValueError("缺少有效的进度对象")
+        legacy = "sets" not in state
+        if not legacy:
+            if not isinstance(state["sets"], dict) or not state["sets"] or not all(isinstance(item, dict) for item in state["sets"].values()):
+                raise ValueError("套题进度必须是对象")
+        elif not SET_PROGRESS_FIELDS.intersection(state):
+            raise ValueError("缺少有效的进度对象")
+
+        for item in [state] if legacy else state["sets"].values():
+            for key in ("wrongIds", "starIds", "hiddenIds", "deletedIds"):
+                if key in item and not isinstance(item[key], list):
+                    raise ValueError(f"{key} 必须是数组")
+            if item.get("session") is not None and not isinstance(item["session"], dict):
+                raise ValueError("session 必须是对象")
+            for key in ("attempted", "byFp"):
+                records = item.get(key, {})
+                if not isinstance(records, dict) or not all(isinstance(record, dict) for record in records.values()):
+                    raise ValueError(f"{key} 必须包含有效的答题记录")
+                for record in records.values():
+                    for field in ("attempts", "wrongCount"):
+                        value = record.get(field)
+                        try:
+                            count = int(value or 0)
+                        except (TypeError, ValueError, OverflowError) as exc:
+                            raise ValueError(f"{field} 必须是非负整数") from exc
+                        if (value and not isinstance(value, (str, int, float))) or (
+                            isinstance(value, float) and value != count
+                        ) or not 0 <= count <= 2**53 - 1:
+                            raise ValueError(f"{field} 必须是非负整数")
+
+        normalized = build_quiz.normalize_progress_state(state)
+        allow_shrink = payload.get("allowShrink", False)
+        if not isinstance(allow_shrink, bool):
+            raise ValueError("allowShrink 必须是布尔值")
+        supplied_sets = {"set1"} if legacy else state["sets"].keys()
+        replace_sets = payload.get("replaceSets")
+        if replace_sets is not None and (
+            not isinstance(replace_sets, list) or not all(isinstance(sid, str) and sid in supplied_sets for sid in replace_sets)
+        ):
+            raise ValueError("replaceSets 必须包含有效的套题 ID")
+
+        with PROGRESS_LOCK:
+            existing = build_quiz.load_progress_file()
+            revision = progress_revision(existing)
+            old_sets = existing["sets"] if existing else {}
+            # A partial backup cannot clear a set it does not describe.
+            normalized["sets"].update({sid: item for sid, item in old_sets.items() if sid not in supplied_sets})
+            shrink_sets = [
+                sid for sid, progress in old_sets.items()
+                if progress["attempted"].keys() - normalized["sets"][sid]["attempted"].keys()
+                and (not allow_shrink or (replace_sets is not None and sid not in replace_sets))
+            ]
+            if shrink_sets:
+                status = HTTPStatus.CONFLICT
+                result = {"ok": False, "code": "SHRINK_GUARD", "setIds": shrink_sets,
+                          "error": "服务端保留了更多答题记录（" + "、".join(shrink_sets) + "）"}
+            elif payload.get("baseRevision", revision) != revision:
+                status = HTTPStatus.CONFLICT
+                result = {"ok": False, "code": "STALE_PROGRESS", "error": "服务端存档已更新，请重新拉取并合并"}
+            else:
+                try:
+                    saved = build_quiz.save_progress_file(normalized, allow_shrink=allow_shrink)
+                except ValueError as exc:
+                    if allow_shrink:
+                        raise
+                    status = HTTPStatus.CONFLICT
+                    result = {"ok": False, "code": "SHRINK_GUARD", "error": str(exc)}
+                else:
+                    status = HTTPStatus.OK
+                    result = {"ok": True, "revision": progress_revision(saved)}
+        self._send_json(status, result)
 
 
 def bind_server(requested_port: int | None) -> ThreadingHTTPServer:
