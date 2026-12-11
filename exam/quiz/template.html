@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STM32 微机原理交互刷题系统</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --success-bg: #f0fdf4;
+      --success-border: #86efac;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --danger-border: #fca5a5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --code-bg: #0f172a;
+      --code-fg: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 18px 16px 48px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand .subtitle {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .stat-pill strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    button, select {
+      font: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: #cbd5e1;
+      background: var(--surface-soft);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .btn-ghost-danger {
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+
+    .btn-ghost-danger:hover:not(:disabled) {
+      background: var(--danger-bg);
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      border-radius: 6px;
+    }
+
+    /* Controls Card */
+    .controls-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .field select {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .toggle-label input {
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .spacer { flex: 1; }
+
+    /* Question Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .q-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .q-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .q-chap {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      background: #f1f5f9;
+      padding: 2px 9px;
+      border-radius: 6px;
+    }
+
+    .tag {
+      font-size: 0.76rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: #fff;
+    }
+
+    .tag-blank {
+      color: var(--warn);
+      border-color: #fde68a;
+      background: var(--warn-bg);
+      font-weight: 600;
+    }
+
+    .tag-wrong {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: var(--danger-bg);
+      font-weight: 600;
+    }
+
+    .q-progress {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+
+    .star-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+
+    .star-btn.active {
+      color: #b45309;
+      background: #fef3c7;
+      border-color: #fcd34d;
+      font-weight: 600;
+    }
+
+    .q-stem {
+      font-size: 1.05rem;
+      line-height: 1.75;
+      margin-bottom: 18px;
+      word-break: break-word;
+    }
+
+    .q-stem p {
+      margin: 0 0 10px;
+    }
+
+    .q-stem p:last-child {
+      margin-bottom: 0;
+    }
+
+    code.inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+
+    pre.codeblock {
+      margin: 10px 0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+
+    /* Hidden blank cover */
+    .blank-cover {
+      border: 1px dashed #cbd5e1;
+      background: var(--surface-soft);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .blank-cover p {
+      margin: 0 0 12px;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* Options */
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .opt-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.12s ease;
+      font-size: 0.96rem;
+      line-height: 1.55;
+    }
+
+    .opt-btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .opt-btn:disabled {
+      cursor: default;
+    }
+
+    .opt-key {
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: #f1f5f9;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .opt-btn.correct {
+      border-color: var(--success);
+      background: var(--success-bg);
+    }
+
+    .opt-btn.correct .opt-key {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .opt-btn.wrong {
+      border-color: var(--danger);
+      background: var(--danger-bg);
+    }
+
+    .opt-btn.wrong .opt-key {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .opt-btn.dimmed {
+      opacity: 0.65;
+    }
+
+    /* Explanation Box */
+    .explain-box {
+      margin-top: 18px;
+      padding: 16px 18px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .explain-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .result-badge {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .result-badge.ok { color: var(--success); }
+    .result-badge.bad { color: var(--danger); }
+
+    .explain-row {
+      font-size: 0.92rem;
+      margin-top: 8px;
+    }
+
+    .explain-label {
+      font-weight: 700;
+      color: var(--text);
+      margin-right: 4px;
+    }
+
+    .card-footer {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .shortcut-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Summary / Empty */
+    .summary-header {
+      text-align: center;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .score-big {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: var(--primary);
+      margin: 6px 0;
+    }
+
+    .review-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: var(--surface-soft);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-muted);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border-radius: var(--radius);
+      max-width: 780px;
+      width: 100%;
+      max-height: 86vh;
+      overflow-y: auto;
+      padding: 20px 22px;
+      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.2);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    .stats-table th, .stats-table td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .stats-table th {
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+
+    .stats-table tr.clickable:hover {
+      background: var(--primary-soft);
+      cursor: pointer;
+    }
+
+    .bar-wrap {
+      width: 90px;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    .hidden { display: none !important; }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .mode-pill.sync {
+      color: #15803d;
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+
+    .del-btn {
+      border: 1px solid #fecaca;
+      background: #fff;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--danger);
+    }
+
+    .del-btn:hover:not(:disabled) {
+      background: var(--danger-bg);
+    }
+
+    .toast-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 200;
+      font-size: 0.88rem;
+      max-width: calc(100vw - 32px);
+    }
+
+    .toast-btn {
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .toast-btn:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    @media (max-width: 640px) {
+      .card { padding: 16px; }
+      .q-progress { margin-left: 0; width: 100%; }
+      .stats-table th:nth-child(4), .stats-table td:nth-child(4) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>STM32 微机原理交互刷题系统</h1>
+        <div class="subtitle" id="metaSubtitle">全 8 章复习考纲 + 5 套模拟卷客观题融合库</div>
+      </div>
+      <div class="top-actions">
+        <span class="mode-pill" id="syncModeBadge" title="双击 启动刷题(支持删题同步).bat 启动本地服务后可实现删题直接改写 Markdown 题库">○ 离线模式（仅本地屏蔽）</span>
+        <span class="stat-pill" id="globalSummary">总题数 <strong>0</strong> · 已刷 <strong>0</strong> · 错题 <strong>0</strong></span>
+        <button class="btn" id="openStatsBtn" type="button">薄弱统计</button>
+        <button class="btn" id="exportProgressBtn" type="button" title="导出刷题进度 JSON（可用于将旧 file:// 离线记录迁入同步版）">导出进度</button>
+        <button class="btn" id="importProgressBtn" type="button" title="导入之前导出的进度 JSON（自动按题号和题干指纹继承合并）">导入进度</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" style="display:none" />
+        <button class="btn btn-ghost-danger" id="resetProgressBtn" type="button">重置进度</button>
+      </div>
+    </header>
+
+    <section class="controls-card">
+      <div class="control-row">
+        <label class="field">
+          <span>章节</span>
+          <select id="chapterFilter">
+            <option value="ALL">全部章节</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>状态</span>
+          <select id="statusFilter">
+            <option value="ALL">全部题目</option>
+            <option value="UNSEEN">未做题目</option>
+            <option value="WRONG">错题本</option>
+            <option value="STAR">收藏夹</option>
+            <option value="BLANK">原填空专项</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>模式</span>
+          <select id="modeSelect">
+            <option value="FREE">自由连刷</option>
+            <option value="MOCK_20">定数模拟 20 题</option>
+            <option value="MOCK_30">定数模拟 30 题</option>
+            <option value="MOCK_50">定数模拟 50 题</option>
+          </select>
+        </label>
+        <label class="toggle-label" title="开启后，带“原填空”标签的题目先只显示题干，点击按钮后再展开选项">
+          <input type="checkbox" id="hideBlankToggle" />
+          <span>原填空先遮选项</span>
+        </label>
+        <div class="spacer"></div>
+        <button class="btn btn-primary" id="newRoundBtn" type="button">重新抽题</button>
+      </div>
+    </section>
+
+    <main id="questionView" class="card">
+      <div class="q-meta">
+        <span class="q-id" id="qId">CH01-001</span>
+        <span class="q-chap" id="qChap">第1章</span>
+        <span id="qTags" style="display:inline-flex;gap:6px;flex-wrap:wrap;"></span>
+        <button class="star-btn" id="starBtn" type="button">☆ 收藏</button>
+        <button class="del-btn" id="deleteBtn" type="button" title="从题库中删除或本地屏蔽本题">屏蔽本题</button>
+        <span class="q-progress" id="qProgress">第 1 / 1 题</span>
+      </div>
+
+      <div class="q-stem" id="qStem"></div>
+
+      <div class="blank-cover hidden" id="blankCover">
+        <p>本题为 <strong>原填空</strong> 转化题：建议先在脑中回想答案，再显示选项验证。</p>
+        <button class="btn btn-primary" id="revealOptionsBtn" type="button">显示选项 (Space)</button>
+      </div>
+
+      <div class="options" id="optionsWrap"></div>
+
+      <div class="explain-box hidden" id="explainBox">
+        <div class="explain-header">
+          <span class="result-badge" id="resultBadge"></span>
+          <span class="tag tag-wrong hidden" id="wrongAddedBadge">已加入错题本</span>
+          <span class="hidden" id="wrongRemovedWrap" style="display:inline-flex;align-items:center;gap:8px;">
+            <span class="tag" style="color:#15803d;border-color:#86efac;background:#dcfce7;">本次已从错题本移出</span>
+            <button class="btn btn-sm" id="keepWrongBtn" type="button">仍保留在错题本</button>
+          </span>
+        </div>
+        <div class="explain-row">
+          <span class="explain-label">正确答案：</span>
+          <span id="correctAnswerText"></span>
+        </div>
+        <div class="explain-row">
+          <span class="explain-label">知识点来源：</span>
+          <span id="sourceText"></span>
+        </div>
+        <div class="explain-row">
+          <span class="explain-label">详细解析：</span>
+          <div id="explainText" style="margin-top:4px;"></div>
+        </div>
+      </div>
+
+      <div class="card-footer">
+        <span class="shortcut-hint">快捷键：数字键 1-4 或 A-D 作答 · Enter / Space 下一题</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary hidden" id="nextBtn" type="button">下一题</button>
+        </div>
+      </div>
+    </main>
+
+    <section id="summaryView" class="card hidden">
+      <div class="summary-header">
+        <div style="color:var(--text-muted);font-size:0.9rem;">本轮练习完成</div>
+        <div class="score-big" id="summaryScore">0 / 0</div>
+        <div id="summaryDetail" style="color:var(--text-muted);font-size:0.92rem;"></div>
+      </div>
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:18px;">
+        <button class="btn btn-primary" id="summaryRetryAllBtn" type="button">按当前条件再来一轮</button>
+        <button class="btn hidden" id="summaryRetryWrongBtn" type="button">专练本轮错题</button>
+      </div>
+      <div id="summaryWrongList"></div>
+    </section>
+
+    <section id="emptyView" class="card empty-state hidden">
+      <p id="emptyMsg" style="font-size:1rem;margin-bottom:14px;">当前筛选条件下暂无符合的题目。</p>
+      <button class="btn btn-primary" id="resetFiltersBtn" type="button">查看全部章节与题目</button>
+    </section>
+  </div>
+
+  <!-- Chapter Stats Modal -->
+  <div class="modal-backdrop" id="statsModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <div class="modal-head">
+        <h2 id="statsTitle">各章薄弱点统计（点击某章直接开始专练）</h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-sm hidden" id="restoreHiddenBtn" type="button">恢复本地屏蔽 (0)</button>
+          <button class="btn btn-sm" id="closeStatsBtn" type="button">关闭</button>
+        </div>
+      </div>
+      <table class="stats-table">
+        <thead>
+          <tr>
+            <th>章节</th>
+            <th>已刷 / 总题数</th>
+            <th>正确率</th>
+            <th>错题数</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="statsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="toast-bar hidden" id="toastBar">
+    <span id="toastText"></span>
+    <button class="toast-btn hidden" id="toastUndoBtn" type="button">撤销恢复</button>
+  </div>
+
+  <script>
+    const QUIZ_DATA = __QUIZ_DATA_PLACEHOLDER__;
+    const STORAGE_KEY = "stm32_quiz_v1";
+
+    const DEFAULT_STATE = {
+      attempted: {},
+      wrongIds: [],
+      starIds: [],
+      hiddenIds: [],
+      byFp: {},
+      hideBlankOptions: false
+    };
+
+    function normalizeState(parsed) {
+      if (!parsed || typeof parsed !== "object") return structuredCloneCompat(DEFAULT_STATE);
+      return {
+        attempted: parsed.attempted && typeof parsed.attempted === "object" && !Array.isArray(parsed.attempted) ? parsed.attempted : {},
+        wrongIds: Array.isArray(parsed.wrongIds) ? [...new Set(parsed.wrongIds.map(String))] : [],
+        starIds: Array.isArray(parsed.starIds) ? [...new Set(parsed.starIds.map(String))] : [],
+        hiddenIds: Array.isArray(parsed.hiddenIds) ? [...new Set(parsed.hiddenIds.map(String))] : [],
+        byFp: parsed.byFp && typeof parsed.byFp === "object" && !Array.isArray(parsed.byFp) ? parsed.byFp : {},
+        hideBlankOptions: Boolean(parsed.hideBlankOptions)
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredCloneCompat(DEFAULT_STATE);
+        return normalizeState(JSON.parse(raw));
+      } catch (e) {
+        return structuredCloneCompat(DEFAULT_STATE);
+      }
+    }
+
+    function structuredCloneCompat(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function hasMeaningfulState(state) {
+      if (!state) return false;
+      return (
+        Object.keys(state.attempted || {}).length > 0 ||
+        (state.wrongIds || []).length > 0 ||
+        (state.starIds || []).length > 0 ||
+        (state.hiddenIds || []).length > 0 ||
+        Object.keys(state.byFp || {}).length > 0 ||
+        Boolean(state.hideBlankOptions)
+      );
+    }
+
+    async function pushProgressRemote(state) {
+      if (!syncMode || typeof fetch !== "function") return;
+      try {
+        await fetch("/api/progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state }),
+          keepalive: true
+        });
+      } catch (e) {
+        // Ignore transient server disconnect errors while keeping localStorage intact
+      }
+    }
+
+    function saveState(opts = {}) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        // Ignore quota / private browsing errors
+      }
+      if (syncMode && !opts.skipRemote) {
+        pushProgressRemote(appState);
+      }
+    }
+
+    let appState = loadState();
+    let syncMode = false;
+    let toastTimer = null;
+    let lastDeletedRecord = null; // { q, index, wasSync }
+    let roundQueue = [];
+    let roundIndex = 0;
+    let roundAnswers = []; // { q, chosenKey, correctKey, isCorrect }
+    let currentDraw = null; // { q, displayedOptions: [{displayKey, origKey, text}], correctDisplayKey, answered, optionsRevealed, undoKeep }
+
+    const el = {
+      metaSubtitle: document.getElementById("metaSubtitle"),
+      syncModeBadge: document.getElementById("syncModeBadge"),
+      globalSummary: document.getElementById("globalSummary"),
+      chapterFilter: document.getElementById("chapterFilter"),
+      statusFilter: document.getElementById("statusFilter"),
+      modeSelect: document.getElementById("modeSelect"),
+      hideBlankToggle: document.getElementById("hideBlankToggle"),
+      newRoundBtn: document.getElementById("newRoundBtn"),
+      openStatsBtn: document.getElementById("openStatsBtn"),
+      exportProgressBtn: document.getElementById("exportProgressBtn"),
+      importProgressBtn: document.getElementById("importProgressBtn"),
+      importFileInput: document.getElementById("importFileInput"),
+      resetProgressBtn: document.getElementById("resetProgressBtn"),
+
+      questionView: document.getElementById("questionView"),
+      summaryView: document.getElementById("summaryView"),
+      emptyView: document.getElementById("emptyView"),
+      emptyMsg: document.getElementById("emptyMsg"),
+      resetFiltersBtn: document.getElementById("resetFiltersBtn"),
+
+      qId: document.getElementById("qId"),
+      qChap: document.getElementById("qChap"),
+      qTags: document.getElementById("qTags"),
+      starBtn: document.getElementById("starBtn"),
+      deleteBtn: document.getElementById("deleteBtn"),
+      qProgress: document.getElementById("qProgress"),
+      qStem: document.getElementById("qStem"),
+      blankCover: document.getElementById("blankCover"),
+      revealOptionsBtn: document.getElementById("revealOptionsBtn"),
+      optionsWrap: document.getElementById("optionsWrap"),
+
+      explainBox: document.getElementById("explainBox"),
+      resultBadge: document.getElementById("resultBadge"),
+      wrongAddedBadge: document.getElementById("wrongAddedBadge"),
+      wrongRemovedWrap: document.getElementById("wrongRemovedWrap"),
+      keepWrongBtn: document.getElementById("keepWrongBtn"),
+      correctAnswerText: document.getElementById("correctAnswerText"),
+      sourceText: document.getElementById("sourceText"),
+      explainText: document.getElementById("explainText"),
+      nextBtn: document.getElementById("nextBtn"),
+
+      summaryScore: document.getElementById("summaryScore"),
+      summaryDetail: document.getElementById("summaryDetail"),
+      summaryRetryAllBtn: document.getElementById("summaryRetryAllBtn"),
+      summaryRetryWrongBtn: document.getElementById("summaryRetryWrongBtn"),
+      summaryWrongList: document.getElementById("summaryWrongList"),
+
+      statsModal: document.getElementById("statsModal"),
+      restoreHiddenBtn: document.getElementById("restoreHiddenBtn"),
+      closeStatsBtn: document.getElementById("closeStatsBtn"),
+      statsBody: document.getElementById("statsBody"),
+      toastBar: document.getElementById("toastBar"),
+      toastText: document.getElementById("toastText"),
+      toastUndoBtn: document.getElementById("toastUndoBtn")
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatInlineText(text) {
+      let safe = escapeHtml(text);
+      safe = safe.replace(/`([^`]+)`/g, '<code class="inline">$1</code>');
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      return safe;
+    }
+
+    function renderRichMarkdown(raw) {
+      const text = String(raw || "").replace(/\r\n/g, "\n");
+      const parts = [];
+      const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+      let lastIdx = 0;
+      let m;
+      while ((m = fenceRe.exec(text)) !== null) {
+        if (m.index > lastIdx) {
+          parts.push({ type: "text", body: text.slice(lastIdx, m.index) });
+        }
+        parts.push({ type: "code", lang: m[1] || "", body: m[2] });
+        lastIdx = fenceRe.lastIndex;
+      }
+      if (lastIdx < text.length) {
+        parts.push({ type: "text", body: text.slice(lastIdx) });
+      }
+
+      return parts.map(part => {
+        if (part.type === "code") {
+          return `<pre class="codeblock"><code>${escapeHtml(part.body.replace(/\n$/, ""))}</code></pre>`;
+        }
+        const paras = part.body.trim().split(/\n{2,}/).filter(Boolean);
+        return paras.map(p => `<p>${formatInlineText(p).replace(/\n/g, "<br>")}</p>`).join("");
+      }).join("");
+    }
+
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function syncFpRecordForQuestion(q) {
+      if (!q || !q.fp) return;
+      const att = appState.attempted[q.id];
+      const inWrong = appState.wrongIds.includes(q.id);
+      const inStar = appState.starIds.includes(q.id);
+      const inHidden = appState.hiddenIds.includes(q.id);
+      if (!att && !inWrong && !inStar && !inHidden) {
+        delete appState.byFp[q.fp];
+        return;
+      }
+      appState.byFp[q.fp] = {
+        lastCorrect: att ? Boolean(att.lastCorrect) : !inWrong,
+        attempts: att ? Number(att.attempts || 0) : (inWrong ? 1 : 0),
+        wrongCount: att ? Number(att.wrongCount || 0) : (inWrong ? 1 : 0),
+        wrong: inWrong,
+        star: inStar,
+        hidden: inHidden
+      };
+    }
+
+    function mergeStates(primaryRaw, secondaryRaw) {
+      const a = normalizeState(primaryRaw);
+      const b = normalizeState(secondaryRaw);
+      const merged = structuredCloneCompat(DEFAULT_STATE);
+
+      const allAttemptIds = new Set([...Object.keys(a.attempted), ...Object.keys(b.attempted)]);
+      allAttemptIds.forEach(id => {
+        const ra = a.attempted[id];
+        const rb = b.attempted[id];
+        if (ra && rb) {
+          const attA = Number(ra.attempts || 0);
+          const attB = Number(rb.attempts || 0);
+          const pick = attB > attA ? rb : ra;
+          merged.attempted[id] = {
+            lastCorrect: Boolean(pick.lastCorrect),
+            attempts: Math.max(attA, attB),
+            wrongCount: Math.max(Number(ra.wrongCount || 0), Number(rb.wrongCount || 0))
+          };
+        } else {
+          merged.attempted[id] = structuredCloneCompat(ra || rb);
+        }
+      });
+
+      const aWrong = new Set(a.wrongIds);
+      const bWrong = new Set(b.wrongIds);
+      const allWrongIds = new Set([...a.wrongIds, ...b.wrongIds]);
+      allWrongIds.forEach(id => {
+        const ra = a.attempted[id];
+        const rb = b.attempted[id];
+        if (ra && rb) {
+          const useB = Number(rb.attempts || 0) > Number(ra.attempts || 0);
+          if (useB ? bWrong.has(id) : aWrong.has(id)) merged.wrongIds.push(id);
+        } else {
+          merged.wrongIds.push(id);
+        }
+      });
+
+      merged.starIds = [...new Set([...a.starIds, ...b.starIds])];
+      merged.hiddenIds = [...new Set([...a.hiddenIds, ...b.hiddenIds])];
+
+      const allFps = new Set([...Object.keys(a.byFp), ...Object.keys(b.byFp)]);
+      allFps.forEach(fp => {
+        const fa = a.byFp[fp];
+        const fb = b.byFp[fp];
+        if (fa && fb) {
+          const attA = Number(fa.attempts || 0);
+          const attB = Number(fb.attempts || 0);
+          const pick = attB > attA ? fb : fa;
+          merged.byFp[fp] = {
+            lastCorrect: Boolean(pick.lastCorrect),
+            attempts: Math.max(attA, attB),
+            wrongCount: Math.max(Number(fa.wrongCount || 0), Number(fb.wrongCount || 0)),
+            wrong: Boolean(pick.wrong),
+            star: Boolean(fa.star || fb.star),
+            hidden: Boolean(fa.hidden || fb.hidden)
+          };
+        } else {
+          merged.byFp[fp] = structuredCloneCompat(fa || fb);
+        }
+      });
+
+      merged.hideBlankOptions = Boolean(a.hideBlankOptions || b.hideBlankOptions);
+      return merged;
+    }
+
+    function reconcileStateByFp() {
+      let changed = false;
+      const wrongSet = new Set(appState.wrongIds);
+      const starSet = new Set(appState.starIds);
+      const hiddenSet = new Set(appState.hiddenIds);
+
+      // First pass: backfill byFp from any ID-keyed records matching current questions
+      QUIZ_DATA.questions.forEach(q => {
+        if (!q.fp) return;
+        const att = appState.attempted[q.id];
+        const hasIdRecord = Boolean(att || wrongSet.has(q.id) || starSet.has(q.id) || hiddenSet.has(q.id));
+        if (!hasIdRecord) return;
+        const existing = appState.byFp[q.fp];
+        const curAttCount = att ? Number(att.attempts || 0) : 0;
+        if (!existing || curAttCount > Number(existing.attempts || 0)) {
+          syncFpRecordForQuestion(q);
+          changed = true;
+        }
+      });
+
+      // Second pass: inherit from byFp for questions whose ID changed or has no direct ID record yet
+      QUIZ_DATA.questions.forEach(q => {
+        if (!q.fp) return;
+        const fpRec = appState.byFp[q.fp];
+        if (!fpRec) return;
+        const hasDirectAttempt = Boolean(appState.attempted[q.id]);
+        if (!hasDirectAttempt && Number(fpRec.attempts || 0) > 0) {
+          appState.attempted[q.id] = {
+            lastCorrect: Boolean(fpRec.lastCorrect),
+            attempts: Number(fpRec.attempts || 0),
+            wrongCount: Number(fpRec.wrongCount || 0)
+          };
+          if (fpRec.wrong && !wrongSet.has(q.id)) {
+            appState.wrongIds.push(q.id);
+            wrongSet.add(q.id);
+          }
+          changed = true;
+        }
+        if (fpRec.star && !starSet.has(q.id)) {
+          appState.starIds.push(q.id);
+          starSet.add(q.id);
+          changed = true;
+        }
+        if (fpRec.hidden && !hiddenSet.has(q.id)) {
+          appState.hiddenIds.push(q.id);
+          hiddenSet.add(q.id);
+          changed = true;
+        }
+      });
+
+      return changed;
+    }
+
+    function updateSyncModeUI() {
+      if (!el.syncModeBadge || !el.deleteBtn) return;
+      if (syncMode) {
+        el.syncModeBadge.textContent = "● 同步模式（删题直改题库）";
+        el.syncModeBadge.classList.add("sync");
+        el.deleteBtn.textContent = "🗑 删除本题";
+        el.deleteBtn.title = "从题库 Markdown 永久删除本题并自动重编网页（10秒内可撤销）";
+      } else {
+        el.syncModeBadge.textContent = "○ 离线模式（仅本地屏蔽）";
+        el.syncModeBadge.classList.remove("sync");
+        el.deleteBtn.textContent = "屏蔽本题";
+        el.deleteBtn.title = "仅在当前浏览器屏蔽本题；双击 启动刷题(支持删题同步).bat 可同步删源文件";
+      }
+    }
+
+    function initFilters() {
+      const selected = el.chapterFilter.value || "ALL";
+      el.chapterFilter.innerHTML = '<option value="ALL">全部章节</option>';
+      QUIZ_DATA.chapters.forEach(ch => {
+        const opt = document.createElement("option");
+        opt.value = ch.code;
+        opt.textContent = `${ch.name} (${ch.count}题)`;
+        el.chapterFilter.appendChild(opt);
+      });
+      if (Array.from(el.chapterFilter.options).some(o => o.value === selected)) {
+        el.chapterFilter.value = selected;
+      }
+      el.hideBlankToggle.checked = appState.hideBlankOptions;
+      if (el.metaSubtitle) {
+        const modeLabel = syncMode ? "本地同步删题版" : "离线单文件";
+        el.metaSubtitle.textContent = `全 ${QUIZ_DATA.chapters.length} 章考纲 + 5 套模拟卷融合 · 共 ${QUIZ_DATA.questions.length} 题（${modeLabel}）`;
+      }
+    }
+
+    function updateGlobalSummary() {
+      const hiddenSet = new Set(appState.hiddenIds);
+      const visibleQs = QUIZ_DATA.questions.filter(q => !hiddenSet.has(q.id));
+      const total = visibleQs.length;
+      const visibleIdSet = new Set(visibleQs.map(q => q.id));
+      const done = Object.keys(appState.attempted).filter(id => visibleIdSet.has(id)).length;
+      const wrongCount = appState.wrongIds.filter(id => visibleIdSet.has(id)).length;
+      el.globalSummary.innerHTML =
+        `总题数 <strong>${total}</strong> · 已刷 <strong>${done}</strong> · 错题本 <strong>${wrongCount}</strong>`;
+    }
+
+    function getFilteredPool() {
+      const chap = el.chapterFilter.value;
+      const status = el.statusFilter.value;
+      const wrongSet = new Set(appState.wrongIds);
+      const starSet = new Set(appState.starIds);
+      const hiddenSet = new Set(appState.hiddenIds);
+
+      return QUIZ_DATA.questions.filter(q => {
+        if (hiddenSet.has(q.id)) return false;
+        if (chap !== "ALL" && q.chapter !== chap) return false;
+        if (status === "UNSEEN" && appState.attempted[q.id]) return false;
+        if (status === "WRONG" && !wrongSet.has(q.id)) return false;
+        if (status === "STAR" && !starSet.has(q.id)) return false;
+        if (status === "BLANK" && !q.tags.includes("原填空")) return false;
+        return true;
+      });
+    }
+
+    function startRound(explicitPool = null) {
+      const pool = explicitPool ? explicitPool.slice() : getFilteredPool();
+      roundAnswers = [];
+      roundIndex = 0;
+
+      if (pool.length === 0) {
+        roundQueue = [];
+        showEmptyState();
+        return;
+      }
+
+      let shuffled = shuffleArray(pool);
+      const mode = el.modeSelect.value;
+      if (!explicitPool && mode.startsWith("MOCK_")) {
+        const target = parseInt(mode.split("_")[1], 10);
+        if (shuffled.length > target) {
+          shuffled = shuffled.slice(0, target);
+        }
+      }
+
+      roundQueue = shuffled;
+      showCurrentQuestion();
+    }
+
+    function showEmptyState() {
+      el.questionView.classList.add("hidden");
+      el.summaryView.classList.add("hidden");
+      el.emptyView.classList.remove("hidden");
+      const statusText = el.statusFilter.options[el.statusFilter.selectedIndex].text;
+      const chapText = el.chapterFilter.options[el.chapterFilter.selectedIndex].text;
+      el.emptyMsg.textContent = `在「${chapText} · ${statusText}」条件下暂无题目。`;
+    }
+
+    function showCurrentQuestion() {
+      if (roundIndex >= roundQueue.length) {
+        if (el.modeSelect.value.startsWith("MOCK_")) {
+          showSummary();
+        } else {
+          // 自由连刷一轮刷完后展示小结，也允许直接开始下一轮
+          showSummary();
+        }
+        return;
+      }
+
+      el.emptyView.classList.add("hidden");
+      el.summaryView.classList.add("hidden");
+      el.questionView.classList.remove("hidden");
+
+      const q = roundQueue[roundIndex];
+      const keys = ["A", "B", "C", "D"];
+      const origShuffled = shuffleArray(keys);
+      const displayedOptions = origShuffled.map((origKey, idx) => ({
+        displayKey: keys[idx],
+        origKey,
+        text: q.options[origKey]
+      }));
+      const correctOpt = displayedOptions.find(o => o.origKey === q.answer);
+      const needBlankCover = appState.hideBlankOptions && q.tags.includes("原填空");
+
+      currentDraw = {
+        q,
+        displayedOptions,
+        correctDisplayKey: correctOpt.displayKey,
+        answered: false,
+        optionsRevealed: !needBlankCover,
+        wasInWrongBook: appState.wrongIds.includes(q.id),
+        keptInWrongBook: false
+      };
+
+      renderQuestionCard();
+    }
+
+    function renderQuestionCard() {
+      const { q, displayedOptions, answered, optionsRevealed, wasInWrongBook } = currentDraw;
+      const chapObj = QUIZ_DATA.chapters.find(c => c.code === q.chapter);
+
+      el.qId.textContent = q.id;
+      el.qChap.textContent = chapObj ? chapObj.name : `第${q.chapter}章`;
+      el.qProgress.textContent = `第 ${roundIndex + 1} / ${roundQueue.length} 题`;
+
+      el.qTags.innerHTML = "";
+      q.tags.forEach(t => {
+        const span = document.createElement("span");
+        span.className = t === "原填空" ? "tag tag-blank" : "tag";
+        span.textContent = t;
+        el.qTags.appendChild(span);
+      });
+      if (wasInWrongBook) {
+        const wSpan = document.createElement("span");
+        wSpan.className = "tag tag-wrong";
+        wSpan.textContent = "错题本";
+        el.qTags.appendChild(wSpan);
+      }
+
+      const isStar = appState.starIds.includes(q.id);
+      el.starBtn.textContent = isStar ? "★ 已收藏" : "☆ 收藏";
+      el.starBtn.classList.toggle("active", isStar);
+
+      el.qStem.innerHTML = renderRichMarkdown(q.stem);
+
+      if (!optionsRevealed) {
+        el.blankCover.classList.remove("hidden");
+        el.optionsWrap.classList.add("hidden");
+      } else {
+        el.blankCover.classList.add("hidden");
+        el.optionsWrap.classList.remove("hidden");
+      }
+
+      el.optionsWrap.innerHTML = "";
+      displayedOptions.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "opt-btn";
+        btn.dataset.key = opt.displayKey;
+        btn.disabled = answered;
+        btn.innerHTML = `<span class="opt-key">${opt.displayKey}</span><span>${formatInlineText(opt.text)}</span>`;
+        btn.addEventListener("click", () => submitAnswer(opt.displayKey));
+        el.optionsWrap.appendChild(btn);
+      });
+
+      el.explainBox.classList.add("hidden");
+      el.nextBtn.classList.add("hidden");
+      el.wrongAddedBadge.classList.add("hidden");
+      el.wrongRemovedWrap.classList.add("hidden");
+    }
+
+    function revealOptions() {
+      if (!currentDraw || currentDraw.optionsRevealed) return;
+      currentDraw.optionsRevealed = true;
+      el.blankCover.classList.add("hidden");
+      el.optionsWrap.classList.remove("hidden");
+    }
+
+    function submitAnswer(chosenDisplayKey) {
+      if (!currentDraw || currentDraw.answered || !currentDraw.optionsRevealed) return;
+      currentDraw.answered = true;
+
+      const { q, displayedOptions, correctDisplayKey, wasInWrongBook } = currentDraw;
+      const isCorrect = chosenDisplayKey === correctDisplayKey;
+
+      // Update persistent stats
+      const prev = appState.attempted[q.id] || { lastCorrect: false, attempts: 0, wrongCount: 0 };
+      appState.attempted[q.id] = {
+        lastCorrect: isCorrect,
+        attempts: prev.attempts + 1,
+        wrongCount: prev.wrongCount + (isCorrect ? 0 : 1)
+      };
+
+      let addedWrong = false;
+      let removedWrong = false;
+      if (!isCorrect) {
+        if (!appState.wrongIds.includes(q.id)) {
+          appState.wrongIds.push(q.id);
+        }
+        addedWrong = true;
+      } else if (wasInWrongBook) {
+        appState.wrongIds = appState.wrongIds.filter(id => id !== q.id);
+        removedWrong = true;
+      }
+      syncFpRecordForQuestion(q);
+      saveState();
+      updateGlobalSummary();
+
+      roundAnswers.push({
+        q,
+        chosenKey: chosenDisplayKey,
+        correctKey: correctDisplayKey,
+        isCorrect
+      });
+
+      // Style option buttons
+      const btns = el.optionsWrap.querySelectorAll(".opt-btn");
+      btns.forEach(btn => {
+        btn.disabled = true;
+        const k = btn.dataset.key;
+        if (k === correctDisplayKey) {
+          btn.classList.add("correct");
+        } else if (k === chosenDisplayKey && !isCorrect) {
+          btn.classList.add("wrong");
+        } else {
+          btn.classList.add("dimmed");
+        }
+      });
+
+      // Render explanation
+      el.resultBadge.textContent = isCorrect ? "✓ 回答正确" : `✗ 回答错误（你选了 ${chosenDisplayKey}）`;
+      el.resultBadge.className = "result-badge " + (isCorrect ? "ok" : "bad");
+
+      el.wrongAddedBadge.classList.toggle("hidden", !addedWrong);
+      if (removedWrong) {
+        el.wrongRemovedWrap.classList.remove("hidden");
+        el.keepWrongBtn.textContent = "仍保留在错题本";
+      } else {
+        el.wrongRemovedWrap.classList.add("hidden");
+      }
+
+      const correctObj = displayedOptions.find(o => o.displayKey === correctDisplayKey);
+      el.correctAnswerText.innerHTML = `<strong>${correctDisplayKey}</strong> · ${formatInlineText(correctObj.text)}`;
+      el.sourceText.textContent = q.source;
+      el.explainText.innerHTML = renderRichMarkdown(q.explanation);
+
+      el.explainBox.classList.remove("hidden");
+      el.nextBtn.textContent = roundIndex + 1 >= roundQueue.length ? "查看本轮结果" : "下一题";
+      el.nextBtn.classList.remove("hidden");
+    }
+
+    function toggleKeepInWrongBook() {
+      if (!currentDraw) return;
+      const qid = currentDraw.q.id;
+      if (appState.wrongIds.includes(qid)) {
+        appState.wrongIds = appState.wrongIds.filter(id => id !== qid);
+        el.keepWrongBtn.textContent = "仍保留在错题本";
+      } else {
+        appState.wrongIds.push(qid);
+        el.keepWrongBtn.textContent = "已保留（点此移出）";
+      }
+      syncFpRecordForQuestion(currentDraw.q);
+      saveState();
+      updateGlobalSummary();
+    }
+
+    function toggleStar() {
+      if (!currentDraw) return;
+      const qid = currentDraw.q.id;
+      if (appState.starIds.includes(qid)) {
+        appState.starIds = appState.starIds.filter(id => id !== qid);
+        el.starBtn.textContent = "☆ 收藏";
+        el.starBtn.classList.remove("active");
+      } else {
+        appState.starIds.push(qid);
+        el.starBtn.textContent = "★ 已收藏";
+        el.starBtn.classList.add("active");
+      }
+      syncFpRecordForQuestion(currentDraw.q);
+      saveState();
+    }
+
+    function goNext() {
+      if (!currentDraw || !currentDraw.answered) return;
+      roundIndex += 1;
+      showCurrentQuestion();
+    }
+
+    function showSummary() {
+      el.questionView.classList.add("hidden");
+      el.emptyView.classList.add("hidden");
+      el.summaryView.classList.remove("hidden");
+
+      const total = roundAnswers.length;
+      const correctCount = roundAnswers.filter(r => r.isCorrect).length;
+      const pct = total ? Math.round((correctCount / total) * 100) : 0;
+      const wrongItems = roundAnswers.filter(r => !r.isCorrect);
+
+      el.summaryScore.textContent = `${correctCount} / ${total}`;
+      el.summaryDetail.textContent = `本轮正确率 ${pct}% · 答错 ${wrongItems.length} 题`;
+
+      if (wrongItems.length > 0) {
+        el.summaryRetryWrongBtn.classList.remove("hidden");
+      } else {
+        el.summaryRetryWrongBtn.classList.add("hidden");
+      }
+
+      if (wrongItems.length === 0) {
+        el.summaryWrongList.innerHTML = `<div style="text-align:center;color:var(--success);font-weight:600;">本轮全部答对！</div>`;
+      } else {
+        el.summaryWrongList.innerHTML = wrongItems.map(item => `
+          <div class="review-item">
+            <div style="font-weight:600;margin-bottom:4px;">
+              <span class="q-id">${item.q.id}</span>
+              <span style="margin-left:6px;">正确答案：${escapeHtml(item.q.options[item.q.answer])}</span>
+            </div>
+            <div style="font-size:0.9rem;margin-bottom:4px;">${renderRichMarkdown(item.q.stem)}</div>
+            <div style="font-size:0.85rem;color:var(--text-muted);">来源：${escapeHtml(item.q.source)}</div>
+          </div>
+        `).join("");
+      }
+    }
+
+    function openStatsModal() {
+      const wrongSet = new Set(appState.wrongIds);
+      const hiddenSet = new Set(appState.hiddenIds);
+      el.statsBody.innerHTML = "";
+
+      if (el.restoreHiddenBtn) {
+        if (!syncMode && appState.hiddenIds.length > 0) {
+          el.restoreHiddenBtn.textContent = `恢复本地屏蔽 (${appState.hiddenIds.length})`;
+          el.restoreHiddenBtn.classList.remove("hidden");
+        } else {
+          el.restoreHiddenBtn.classList.add("hidden");
+        }
+      }
+
+      QUIZ_DATA.chapters.forEach(ch => {
+        const qs = QUIZ_DATA.questions.filter(q => q.chapter === ch.code && !hiddenSet.has(q.id));
+        const total = qs.length;
+        let done = 0;
+        let lastOk = 0;
+        let wrongNow = 0;
+        qs.forEach(q => {
+          const rec = appState.attempted[q.id];
+          if (rec) {
+            done += 1;
+            if (rec.lastCorrect) lastOk += 1;
+          }
+          if (wrongSet.has(q.id)) wrongNow += 1;
+        });
+        const acc = done ? Math.round((lastOk / done) * 100) : 0;
+
+        const tr = document.createElement("tr");
+        tr.className = "clickable";
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(ch.name)}</strong></td>
+          <td>${done} / ${total}</td>
+          <td>
+            <span class="bar-wrap"><span class="bar-fill" style="width:${acc}%"></span></span>
+            ${done ? acc + "%" : "—"}
+          </td>
+          <td style="color:${wrongNow ? "var(--danger)" : "var(--text-muted)"};font-weight:${wrongNow ? 600 : 400};">${wrongNow}</td>
+          <td><button class="btn btn-sm btn-primary" type="button">专练本章</button></td>
+        `;
+        tr.addEventListener("click", () => {
+          el.chapterFilter.value = ch.code;
+          el.statusFilter.value = "ALL";
+          closeStatsModal();
+          startRound();
+        });
+        el.statsBody.appendChild(tr);
+      });
+
+      el.statsModal.classList.add("open");
+    }
+
+    function showToast(msg, showUndo = false) {
+      if (!el.toastBar || !el.toastText || !el.toastUndoBtn) return;
+      if (toastTimer) clearTimeout(toastTimer);
+      el.toastText.textContent = msg;
+      el.toastUndoBtn.classList.toggle("hidden", !showUndo);
+      el.toastBar.classList.remove("hidden");
+      toastTimer = setTimeout(() => {
+        el.toastBar.classList.add("hidden");
+      }, 10000);
+    }
+
+    async function deleteOrHideCurrentQuestion() {
+      if (!currentDraw) return;
+      const q = currentDraw.q;
+      const qid = q.id;
+
+      if (syncMode) {
+        if (!confirm(`确定从 Markdown 题库永久删除 ${qid} 吗？（10秒内可在左下/底部提示栏撤销）`)) return;
+        el.deleteBtn.disabled = true;
+        try {
+          const resp = await fetch("/api/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: qid })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || "删除失败");
+          }
+          const origIdx = QUIZ_DATA.questions.findIndex(item => item.id === qid);
+          if (origIdx !== -1) QUIZ_DATA.questions.splice(origIdx, 1);
+          const chObj = QUIZ_DATA.chapters.find(c => c.code === q.chapter);
+          if (chObj && chObj.count > 0) chObj.count -= 1;
+          delete appState.attempted[qid];
+          appState.wrongIds = appState.wrongIds.filter(id => id !== qid);
+          appState.starIds = appState.starIds.filter(id => id !== qid);
+          if (q.fp) delete appState.byFp[q.fp];
+          saveState();
+          initFilters();
+          updateGlobalSummary();
+          lastDeletedRecord = { q, index: origIdx, wasSync: true };
+          roundQueue.splice(roundIndex, 1);
+          roundAnswers = roundAnswers.filter(r => r.q.id !== qid);
+          showCurrentQuestion();
+          showToast(`已从题库删除 ${qid}`, true);
+        } catch (err) {
+          alert("同步删题失败：" + err.message);
+        } finally {
+          el.deleteBtn.disabled = false;
+        }
+      } else {
+        if (!appState.hiddenIds.includes(qid)) {
+          appState.hiddenIds.push(qid);
+          syncFpRecordForQuestion(q);
+          saveState();
+        }
+        updateGlobalSummary();
+        lastDeletedRecord = { q, index: -1, wasSync: false };
+        roundQueue.splice(roundIndex, 1);
+        showCurrentQuestion();
+        showToast(`已在本地屏蔽 ${qid}（使用 .bat 服务可同步删源文件）`, true);
+      }
+    }
+
+    async function undoLastDelete() {
+      if (!lastDeletedRecord) return;
+      const rec = lastDeletedRecord;
+      if (rec.wasSync) {
+        try {
+          const resp = await fetch("/api/restore", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: rec.q.id })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || "恢复失败");
+          }
+          const insertPos = rec.index >= 0 && rec.index <= QUIZ_DATA.questions.length ? rec.index : QUIZ_DATA.questions.length;
+          QUIZ_DATA.questions.splice(insertPos, 0, rec.q);
+          const chObj = QUIZ_DATA.chapters.find(c => c.code === rec.q.chapter);
+          if (chObj) chObj.count += 1;
+          initFilters();
+          updateGlobalSummary();
+          roundQueue.splice(roundIndex, 0, rec.q);
+          lastDeletedRecord = null;
+          showCurrentQuestion();
+          showToast(`已撤销，${rec.q.id} 已恢复到题库`, false);
+        } catch (err) {
+          alert("恢复失败：" + err.message);
+        }
+      } else {
+        appState.hiddenIds = appState.hiddenIds.filter(id => id !== rec.q.id);
+        syncFpRecordForQuestion(rec.q);
+        saveState();
+        updateGlobalSummary();
+        roundQueue.splice(roundIndex, 0, rec.q);
+        lastDeletedRecord = null;
+        showCurrentQuestion();
+        showToast(`已取消屏蔽 ${rec.q.id}`, false);
+      }
+    }
+
+    function exportProgress() {
+      reconcileStateByFp();
+      const payload = {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        state: appState
+      };
+      const jsonText = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "stm32_quiz_progress.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("已导出刷题进度文件 stm32_quiz_progress.json", false);
+    }
+
+    function importProgressFromText(rawText) {
+      const parsed = JSON.parse(rawText);
+      const candidate = parsed && typeof parsed === "object" && parsed.state && typeof parsed.state === "object"
+        ? parsed.state
+        : parsed;
+      if (!candidate || typeof candidate !== "object" || typeof candidate.attempted !== "object") {
+        throw new Error("文件内容不是有效的刷题进度 JSON");
+      }
+      const imported = normalizeState(candidate);
+      appState = mergeStates(appState, imported);
+      reconcileStateByFp();
+      saveState();
+      initFilters();
+      updateGlobalSummary();
+      startRound();
+
+      const validIds = new Set(QUIZ_DATA.questions.map(q => q.id));
+      const matchedDone = Object.keys(appState.attempted).filter(id => validIds.has(id)).length;
+      const matchedWrong = appState.wrongIds.filter(id => validIds.has(id)).length;
+      showToast(`已导入并继承进度：已刷 ${matchedDone} 题，错题本 ${matchedWrong} 题`, false);
+    }
+
+    async function detectSyncMode() {
+      if (typeof location !== "undefined" && location.protocol && location.protocol.startsWith("http") && typeof fetch === "function") {
+        try {
+          const resp = await fetch("/api/health", { cache: "no-store" });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.ok && data.mode === "sync") {
+              syncMode = true;
+            }
+          }
+        } catch (e) {
+          syncMode = false;
+        }
+      }
+
+      if (syncMode) {
+        try {
+          const pResp = await fetch("/api/progress", { cache: "no-store" });
+          if (pResp.ok) {
+            const pData = await pResp.json();
+            if (pData && pData.ok && pData.exists && pData.state) {
+              const serverNorm = normalizeState(pData.state);
+              const merged = mergeStates(serverNorm, appState);
+              appState = merged;
+              const fpUpdated = reconcileStateByFp();
+              saveState({ skipRemote: true });
+              if (fpUpdated || JSON.stringify(merged) !== JSON.stringify(serverNorm)) {
+                pushProgressRemote(appState);
+              }
+            } else if (pData && pData.ok && !pData.exists && hasMeaningfulState(appState)) {
+              reconcileStateByFp();
+              saveState();
+            }
+          }
+        } catch (e) {
+          // Non-fatal: continue with browser localStorage
+        }
+      }
+
+      updateSyncModeUI();
+      initFilters();
+      updateGlobalSummary();
+      if (syncMode && roundAnswers.length === 0) {
+        startRound();
+      }
+    }
+
+    function closeStatsModal() {
+      el.statsModal.classList.remove("open");
+    }
+
+    // Event bindings
+    el.chapterFilter.addEventListener("change", () => startRound());
+    el.statusFilter.addEventListener("change", () => startRound());
+    el.modeSelect.addEventListener("change", () => startRound());
+    el.newRoundBtn.addEventListener("click", () => startRound());
+    el.resetFiltersBtn.addEventListener("click", () => {
+      el.chapterFilter.value = "ALL";
+      el.statusFilter.value = "ALL";
+      startRound();
+    });
+
+    el.hideBlankToggle.addEventListener("change", () => {
+      appState.hideBlankOptions = el.hideBlankToggle.checked;
+      saveState();
+      if (currentDraw && !currentDraw.answered && currentDraw.q.tags.includes("原填空")) {
+        currentDraw.optionsRevealed = !appState.hideBlankOptions;
+        renderQuestionCard();
+      }
+    });
+
+    el.revealOptionsBtn.addEventListener("click", revealOptions);
+    el.starBtn.addEventListener("click", toggleStar);
+    el.deleteBtn.addEventListener("click", deleteOrHideCurrentQuestion);
+    el.toastUndoBtn.addEventListener("click", undoLastDelete);
+    el.keepWrongBtn.addEventListener("click", toggleKeepInWrongBook);
+    el.nextBtn.addEventListener("click", goNext);
+
+    el.summaryRetryAllBtn.addEventListener("click", () => startRound());
+    el.summaryRetryWrongBtn.addEventListener("click", () => {
+      const wrongQs = roundAnswers.filter(r => !r.isCorrect).map(r => r.q);
+      startRound(wrongQs);
+    });
+
+    el.openStatsBtn.addEventListener("click", openStatsModal);
+    if (el.exportProgressBtn) {
+      el.exportProgressBtn.addEventListener("click", exportProgress);
+    }
+    if (el.importProgressBtn && el.importFileInput) {
+      el.importProgressBtn.addEventListener("click", () => {
+        el.importFileInput.value = "";
+        el.importFileInput.click();
+      });
+      el.importFileInput.addEventListener("change", async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          importProgressFromText(text);
+        } catch (err) {
+          alert("导入进度失败：" + err.message);
+        }
+      });
+    }
+    el.restoreHiddenBtn.addEventListener("click", () => {
+      const hiddenIdsSnapshot = appState.hiddenIds.slice();
+      appState.hiddenIds = [];
+      hiddenIdsSnapshot.forEach(id => {
+        const q = QUIZ_DATA.questions.find(item => item.id === id);
+        if (q) syncFpRecordForQuestion(q);
+      });
+      Object.keys(appState.byFp).forEach(fp => {
+        if (appState.byFp[fp]) appState.byFp[fp].hidden = false;
+      });
+      saveState();
+      updateGlobalSummary();
+      closeStatsModal();
+      startRound();
+    });
+    el.closeStatsBtn.addEventListener("click", closeStatsModal);
+    el.statsModal.addEventListener("click", e => {
+      if (e.target === el.statsModal) closeStatsModal();
+    });
+
+    el.resetProgressBtn.addEventListener("click", () => {
+      if (!confirm("确定清空所有刷题记录、错题本和收藏吗？")) return;
+      appState = structuredCloneCompat(DEFAULT_STATE);
+      appState.hideBlankOptions = el.hideBlankToggle.checked;
+      saveState();
+      updateGlobalSummary();
+      startRound();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (el.statsModal.classList.contains("open")) {
+        if (e.key === "Escape") closeStatsModal();
+        return;
+      }
+      if (!currentDraw || el.questionView.classList.contains("hidden")) return;
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+
+      const keyMap = { "1": "A", "2": "B", "3": "C", "4": "D", "a": "A", "b": "B", "c": "C", "d": "D" };
+      const lower = e.key.toLowerCase();
+
+      if (!currentDraw.optionsRevealed && (e.key === " " || e.key === "Enter")) {
+        e.preventDefault();
+        revealOptions();
+        return;
+      }
+
+      if (!currentDraw.answered && currentDraw.optionsRevealed && keyMap[lower]) {
+        e.preventDefault();
+        submitAnswer(keyMap[lower]);
+        return;
+      }
+
+      if (currentDraw.answered && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        goNext();
+      }
+    });
+
+    // Boot
+    if (reconcileStateByFp()) {
+      saveState({ skipRemote: true });
+    }
+    updateSyncModeUI();
+    initFilters();
+    updateGlobalSummary();
+    startRound();
+    detectSyncMode();
+  </script>
+</body>
+</html>

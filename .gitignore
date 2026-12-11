@@ -1,9 +1,16 @@
 /*
 !/.gitignore
 !/notes/
+!/exam/
 
 # Obsidian 的设备本地状态，不纳入版本库
 notes/.obsidian/workspace*.json
 
 # review 文件夹自身的打包副本，内容与 notes/review 重复
 notes/review.zip
+
+# quiz 运行时缓存、个人进度与临时备份，不纳入版本库
+exam/quiz/__pycache__/
+exam/quiz/quiz_progress.json
+exam/quiz/stm32_quiz_progress.json
+exam/quiz/.deleted_trash.json
