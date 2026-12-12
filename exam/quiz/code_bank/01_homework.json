@@ -1,0 +1,2683 @@
+[
+  {
+    "id": "CODE-01",
+    "title": "PE 口 16 只 LED 流水灯",
+    "category": "homework",
+    "categoryLabel": "老师作业1",
+    "chapter": "06",
+    "chapterName": "第6章 GPIO 通用输入/输出接口",
+    "difficulty": "入门",
+    "source": "06_第六章精简复习.md > 二、重点知识 > 6.6 GPIO 的使用（对应教材习题 6-3 与第一次作业）",
+    "summary": "软件延时控制一个亮点从 PE0 走到 PE15。",
+    "hardwareNotes": [
+      "SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。",
+      "使用 STM32F103VET6 启动文件和设备头文件，SystemInit() 已配置系统时钟。固件库路线需链接对应标准外设库模块。",
+      "软件空循环只能粗略延时，编译优化和主频会改变耗时。实板上按测量结果调整循环次数。"
+    ],
+    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。把 PE0~PE15 全部设为 50 MHz 通用推挽输出。上电从 PE0 开始，每次只亮一盏，软件延时约 200 ms 后移向高位，越过 PE15 从 PE0 重新开始。",
+    "flowPrompt": "请把下面打乱的初始化与控制流程按正确执行顺序排列：",
+    "flowHint": "时钟给外设提供工作节拍，所以先开时钟，再安排引脚。引脚方向和初值都对了，再循环读写电平。",
+    "flowSteps": [
+      {
+        "id": "s1",
+        "title": "开启外设时钟",
+        "detail": "打开 GPIOE。",
+        "whyOrder": "时钟关闭时，配置写入不能按预期生效。"
+      },
+      {
+        "id": "s2",
+        "title": "配置引脚与起始状态",
+        "detail": "配置 PE0~PE15 为 50 MHz 推挽输出。",
+        "whyOrder": "先给信号安排好输入输出方向，避免程序开始处理时引脚还没准备好。"
+      },
+      {
+        "id": "s3",
+        "title": "进入主循环",
+        "detail": "只把当前灯对应的位拉低，停约 200 ms。",
+        "whyOrder": "先确认或保持当前状态，后面的切换才有意义。"
+      },
+      {
+        "id": "s4",
+        "title": "切换并准备下一轮",
+        "detail": "掩码左移一位，移出 16 位范围就回到 1。",
+        "whyOrder": "掩码变成零时若不复位，后面再左移也始终为零。"
+      }
+    ],
+    "modes": {
+      "std": {
+        "label": "固件库函数（标准外设库）",
+        "summary": "用标准外设库填写结构体并调用初始化函数。软件延时控制一个亮点从 PE0 走到 PE15。",
+        "overviewTips": "本路线共 3 步。打开外设时钟 → 配置 PE0~PE15 → 显示、延时并移位。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    uint16_t led = 0x0001;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    while (1) {\n        /* __STEP_3__ */\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    uint16_t led = 0x0001;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    while (1) {\n        GPIO_Write(GPIOE, ~led);\n        delay_ms(200);\n        led <<= 1;\n        if (led == 0) led = 1;\n    }\n}",
+        "pitfalls": [
+          "输出 0 才亮，写反时会看到相反的灯态。",
+          "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
+          "结构体填完还要调用初始化函数，改局部变量不会自动改引脚。"
+        ],
+        "steps": [
+          {
+            "id": "std-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOE 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOE 挂在 APB2 上。",
+            "codeHint": {
+              "summary": "开启 GPIOE 的时钟。",
+              "items": [
+                {
+                  "name": "RCC_APB2PeriphClockCmd",
+                  "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
+                  "role": "打开 APB2 上的 GPIOE 时钟。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);",
+            "passExplain": "开启 GPIOE 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOE 时钟（bit6）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPEEN\\b|\\bRCC_APB2Periph_GPIOE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOE 对应 bit6，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOE)",
+                "message": "打开 APB2 上的 GPIOE 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "std-2",
+            "title": "第 2 步：配置 PE0~PE15",
+            "goal": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PE0~PE15」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_All;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOE, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "gpio.GPIO_Pin = GPIO_Pin_All;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOE, &gpio);",
+            "passExplain": "PE0~PE15 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_All",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_All。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_Out_PP",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_Out_PP\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_Out_PP。"
+              },
+              {
+                "label": "把 GPIO_Speed 设为 GPIO_Speed_50MHz",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Speed\\b\\s*=\\s*\\(*\\s*\\bGPIO_Speed_50MHz\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Speed 设为 GPIO_Speed_50MHz。"
+              },
+              {
+                "label": "把配置写入 GPIOE",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOE。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-3",
+            "title": "第 3 步：显示、延时并移位",
+            "goal": "让一个亮点走遍 16 盏灯，再回到起点。",
+            "contextNote": "在 main() 的 while (1) 内填写，每轮都会执行。",
+            "placeholder": "请用 C 语言完成「显示、延时并移位」…",
+            "guideHint": "【思路引导】led 从 1 开始。取反后最低位为 0，所以第一盏亮。延时后左移一位，16 位变量被移成 0 时重新赋 1。",
+            "codeHint": {
+              "summary": "让一个亮点走遍 16 盏灯，再回到起点。",
+              "items": [
+                {
+                  "name": "GPIO_Write",
+                  "signature": "void GPIO_Write(GPIO_TypeDef *GPIOx, uint16_t PortVal)",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIO_Write(GPIOE, ~led);"
+                },
+                {
+                  "name": "delay_ms",
+                  "signature": "void delay_ms(uint16_t ms)",
+                  "role": "留一段时间让眼睛看清位置。",
+                  "usage": "delay_ms(200);"
+                }
+              ]
+            },
+            "referenceCode": "GPIO_Write(GPIOE, ~led);\ndelay_ms(200);\nled <<= 1;\nif (led == 0) led = 1;",
+            "passExplain": "看到的亮点从 PE0 走到 PE15，下一圈不会全灭。",
+            "checks": [
+              {
+                "label": "取反后只点亮选中的一盏，或先全灭再拉低一位",
+                "anyOf": [
+                  "\\bGPIO_Write\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*\\)",
+                  "(?:\\bGPIO_SetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*,\\s*\\bBit_SET\\b\\s*\\))[\\s\\S]*?\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)"
+                ],
+                "failHint": "再检查一下，取反后只点亮选中的一盏，或先全灭再拉低一位。"
+              },
+              {
+                "label": "把亮点向左移动一位，或递增下标",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*<<=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*=\\s*[A-Za-z_]\\w*\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，把亮点向左移动一位，或递增下标。"
+              },
+              {
+                "label": "第 16 盏之后回到第 1 盏",
+                "anyOf": [
+                  "(?:\\bif\\b\\s*\\(\\s*[A-Za-z_]\\w*\\s*==\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)|\\bif\\b\\s*\\(\\s*!\\s*[A-Za-z_]\\w*\\s*\\)|\\bif\\b\\s*\\(\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*==\\s*[A-Za-z_]\\w*\\s*\\))[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*;",
+                  "%\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "\\&\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b",
+                  "[A-Za-z_]\\w*\\s*<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，第 16 盏之后回到第 1 盏。"
+              },
+              {
+                "label": "在两次显示之间做软件延时",
+                "anyOf": [
+                  "\\b(?:[Dd]elay\\w*|Delay_ms)\\s*\\(\\s*[1-9]\\d*"
+                ],
+                "failHint": "再检查一下，在两次显示之间做软件延时。"
+              }
+            ],
+            "forbid": []
+          }
+        ]
+      },
+      "reg": {
+        "label": "直接操作寄存器",
+        "summary": "从时钟使能位开始，按位配置寄存器。软件延时控制一个亮点从 PE0 走到 PE15。",
+        "overviewTips": "本路线共 3 步。打开外设时钟 → 配置 PE0~PE15 → 显示、延时并移位。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    while (1) {\n        /* __STEP_3__ */\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    RCC->APB2ENR |= (1u << 6);\n\n    GPIOE->CRL = 0x33333333u;\n    GPIOE->CRH = 0x33333333u;\n\n    while (1) {\n        GPIOE->ODR = (uint16_t)(~led);\n        delay_ms(200);\n        led <<= 1;\n        if (led == 0) led = 1;\n    }\n}",
+        "pitfalls": [
+          "输出 0 才亮，写反时会看到相反的灯态。",
+          "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
+          "只改选中的位。普通配置字段先清后写，状态标志要按各自的清除规则操作。"
+        ],
+        "steps": [
+          {
+            "id": "reg-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOE 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOE 挂在 APB2 上。",
+            "codeHint": {
+              "summary": "开启 GPIOE 的时钟。",
+              "items": [
+                {
+                  "name": "RCC->APB2ENR",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit6 IOPEEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit6 IOPEEN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "打开 APB2 上的 GPIOE 时钟。",
+                  "usage": "RCC->APB2ENR |= (1u << 6);"
+                }
+              ]
+            },
+            "referenceCode": "RCC->APB2ENR |= (1u << 6);",
+            "passExplain": "开启 GPIOE 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOE 时钟（bit6）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPEEN\\b|\\bRCC_APB2Periph_GPIOE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，GPIOE 对应 bit6，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "APB1ENR\\s*[^;]*(?:GPIOE)",
+                "message": "打开 APB2 上的 GPIOE 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "reg-2",
+            "title": "第 2 步：配置 PE0~PE15",
+            "goal": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PE0~PE15」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 每个脚占 4 位，先把旧配置擦干净，再填 0011。",
+            "codeHint": {
+              "summary": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIOE->CRL",
+                  "bitDiagram": "GPIOE->CRL\n位域  | [31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "bits": "[31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "GPIOE->CRL = 0x33333333u;"
+                },
+                {
+                  "name": "GPIOE->CRH",
+                  "bitDiagram": "GPIOE->CRH\n位域  | [31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "bits": "[31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "GPIOE->CRH = 0x33333333u;"
+                }
+              ]
+            },
+            "referenceCode": "GPIOE->CRL = 0x33333333u;\nGPIOE->CRH = 0x33333333u;",
+            "passExplain": "PE0~PE15 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "GPIOE->CRL 的八组字段都填 0011",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(*\\s*(?:(?:858993459|0[xX]0*33333333)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，GPIOE->CRL 的八组字段都填 0011。"
+              },
+              {
+                "label": "GPIOE->CRH 的八组字段都填 0011",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(*\\s*(?:(?:858993459|0[xX]0*33333333)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，GPIOE->CRH 的八组字段都填 0011。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-3",
+            "title": "第 3 步：显示、延时并移位",
+            "goal": "让一个亮点走遍 16 盏灯，再回到起点。",
+            "contextNote": "在 main() 的 while (1) 内填写，每轮都会执行。",
+            "placeholder": "请用 C 语言完成「显示、延时并移位」…",
+            "guideHint": "【思路引导】led 从 1 开始。取反后最低位为 0，所以第一盏亮。延时后左移一位，16 位变量被移成 0 时重新赋 1。",
+            "codeHint": {
+              "summary": "让一个亮点走遍 16 盏灯，再回到起点。",
+              "items": [
+                {
+                  "name": "GPIOE->ODR",
+                  "bitDiagram": "GPIOE->ODR\n位域  | [15:0] → PE15…PE0\n------+----------------------------\n写法  | ~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "bits": "[15:0] → PE15…PE0",
+                  "value": "~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIOE->ODR = (uint16_t)(~led);"
+                }
+              ]
+            },
+            "referenceCode": "GPIOE->ODR = (uint16_t)(~led);\ndelay_ms(200);\nled <<= 1;\nif (led == 0) led = 1;",
+            "passExplain": "看到的亮点从 PE0 走到 PE15，下一圈不会全灭。",
+            "checks": [
+              {
+                "label": "取反后只点亮选中的一盏，或先全灭再拉低一位",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*;",
+                  "(?:\\bGPIOE\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;|\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;)[\\s\\S]*?\\bGPIOE\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，取反后只点亮选中的一盏，或先全灭再拉低一位。"
+              },
+              {
+                "label": "把亮点向左移动一位，或递增下标",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*<<=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*=\\s*[A-Za-z_]\\w*\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，把亮点向左移动一位，或递增下标。"
+              },
+              {
+                "label": "第 16 盏之后回到第 1 盏",
+                "anyOf": [
+                  "(?:\\bif\\b\\s*\\(\\s*[A-Za-z_]\\w*\\s*==\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)|\\bif\\b\\s*\\(\\s*!\\s*[A-Za-z_]\\w*\\s*\\)|\\bif\\b\\s*\\(\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*==\\s*[A-Za-z_]\\w*\\s*\\))[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*;",
+                  "%\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "\\&\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b",
+                  "[A-Za-z_]\\w*\\s*<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，第 16 盏之后回到第 1 盏。"
+              },
+              {
+                "label": "在两次显示之间做软件延时",
+                "anyOf": [
+                  "\\b(?:[Dd]elay\\w*|Delay_ms)\\s*\\(\\s*[1-9]\\d*"
+                ],
+                "failHint": "再检查一下，在两次显示之间做软件延时。"
+              }
+            ],
+            "forbid": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "CODE-02",
+    "title": "PA0 消抖按键控制 16 只流水灯",
+    "category": "homework",
+    "categoryLabel": "老师作业2",
+    "chapter": "06",
+    "chapterName": "第6章 GPIO 通用输入/输出接口",
+    "difficulty": "进阶",
+    "source": "06_第六章精简复习.md > 二、重点知识 > 6.6 GPIO 的使用（对应教材习题 6-4 与第二次作业）",
+    "summary": "轮询上拉按键，每次确认按下后移一盏灯。",
+    "hardwareNotes": [
+      "SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。",
+      "使用 STM32F103VET6 启动文件和设备头文件，SystemInit() 已配置系统时钟。固件库路线需链接对应标准外设库模块。",
+      "软件空循环只能粗略延时，编译优化和主频会改变耗时。实板上按测量结果调整循环次数。"
+    ],
+    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。PA0 用片内上拉，按下接地。PE0~PE15 为 50 MHz 推挽输出，初始只亮 PE0。检测到低电平后软件延时约 20 ms 再确认，按一次前进一位，到 PE15 后回 PE0。长按不连跳，等松开后再检测。",
+    "flowPrompt": "请把下面打乱的初始化与控制流程按正确执行顺序排列：",
+    "flowHint": "时钟给外设提供工作节拍，所以先开时钟，再安排引脚。引脚方向和初值都对了，再循环读写电平。",
+    "flowSteps": [
+      {
+        "id": "s1",
+        "title": "开启外设时钟",
+        "detail": "打开 GPIOA、GPIOE。",
+        "whyOrder": "时钟关闭时，配置写入不能按预期生效。"
+      },
+      {
+        "id": "s2",
+        "title": "配置引脚与起始状态",
+        "detail": "PE 口推挽，PA0 上拉输入，先点亮 PE0。",
+        "whyOrder": "先给信号安排好输入输出方向，避免程序开始处理时引脚还没准备好。"
+      },
+      {
+        "id": "s3",
+        "title": "进入主循环",
+        "detail": "读 PA0，延时后再次确认低电平。",
+        "whyOrder": "先确认或保持当前状态，后面的切换才有意义。"
+      },
+      {
+        "id": "s4",
+        "title": "切换并准备下一轮",
+        "detail": "前进一盏，刷新灯，等松开后再消抖。",
+        "whyOrder": "等松手能避免长按被当成很多次按下。"
+      }
+    ],
+    "modes": {
+      "std": {
+        "label": "固件库函数（标准外设库）",
+        "summary": "用标准外设库填写结构体并调用初始化函数。轮询上拉按键，每次确认按下后移一盏灯。",
+        "overviewTips": "本路线共 5 步。打开外设时钟 → 配置 PE0~PE15 → 配置 PA0 → 点亮起始灯 → 识别一次完整按键。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    uint16_t led = 0x0001;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    while (1) {\n        /* __STEP_5__ */\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    uint16_t led = 0x0001;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_IPU;\n    GPIO_Init(GPIOA, &gpio);\n\n    GPIO_Write(GPIOE, (uint16_t)(~led));\n\n    while (1) {\n        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n            delay_ms(20);\n            if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n                led <<= 1;\n                if (led == 0) led = 1;\n                GPIO_Write(GPIOE, (uint16_t)(~led));\n                while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) { }\n                delay_ms(20);\n            }\n        }\n    }\n}",
+        "pitfalls": [
+          "输出 0 才亮，写反时会看到相反的灯态。",
+          "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
+          "结构体填完还要调用初始化函数，改局部变量不会自动改引脚。"
+        ],
+        "steps": [
+          {
+            "id": "std-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、GPIOE 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE 挂在 APB2 上。多个开关用按位或合在一起。",
+            "codeHint": {
+              "summary": "开启 GPIOA、GPIOE 的时钟。",
+              "items": [
+                {
+                  "name": "RCC_APB2PeriphClockCmd",
+                  "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
+                  "role": "打开 APB2 上的 GPIOA、GPIOE 时钟。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);",
+            "passExplain": "开启 GPIOA、GPIOE 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:68|0[xX]0*44)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB2 的 GPIOE 时钟（bit6）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPEEN\\b|\\bRCC_APB2Periph_GPIOE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:68|0[xX]0*44)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOE 对应 bit6，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOA|GPIOE)",
+                "message": "打开 APB2 上的 GPIOA、GPIOE 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "std-2",
+            "title": "第 2 步：配置 PE0~PE15",
+            "goal": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PE0~PE15」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_All;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOE, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "gpio.GPIO_Pin = GPIO_Pin_All;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOE, &gpio);",
+            "passExplain": "PE0~PE15 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_All",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_All。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_Out_PP",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_Out_PP\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_Out_PP。"
+              },
+              {
+                "label": "把 GPIO_Speed 设为 GPIO_Speed_50MHz",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Speed\\b\\s*=\\s*\\(*\\s*\\bGPIO_Speed_50MHz\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Speed 设为 GPIO_Speed_50MHz。"
+              },
+              {
+                "label": "把配置写入 GPIOE",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOE。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-3",
+            "title": "第 3 步：配置 PA0",
+            "goal": "把 PA0 配成片内上拉输入。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA0」…",
+            "guideHint": "【思路引导】按键松开时电路断开，要用内部电阻把输入拉高。按下接地才会稳定读到 0。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PA0 配成片内上拉输入。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PA0 配成片内上拉输入。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_0;\ngpio.GPIO_Mode = GPIO_Mode_IPU;\nGPIO_Init(GPIOA, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "gpio.GPIO_Pin = GPIO_Pin_0;\ngpio.GPIO_Mode = GPIO_Mode_IPU;\nGPIO_Init(GPIOA, &gpio);",
+            "passExplain": "PA0 已用片内上拉输入工作。下一步从 IDR 读按键。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_0",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_0。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_IPU",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_IPU\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_IPU。"
+              },
+              {
+                "label": "把配置写入 GPIOA",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOA。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-4",
+            "title": "第 4 步：点亮起始灯",
+            "goal": "初始只亮 PE0。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「点亮起始灯」…",
+            "guideHint": "【思路引导】led 初值是 1，逐位取反后得到 0xFFFE。",
+            "codeHint": {
+              "summary": "初始只亮 PE0。",
+              "items": [
+                {
+                  "name": "GPIO_Write",
+                  "signature": "void GPIO_Write(GPIO_TypeDef *GPIOx, uint16_t PortVal)",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIO_Write(GPIOE, (uint16_t)(~led));"
+                }
+              ]
+            },
+            "referenceCode": "GPIO_Write(GPIOE, (uint16_t)(~led));",
+            "passExplain": "PE0 为低，其余 15 位为高。",
+            "checks": [
+              {
+                "label": "初始只让 PE0 为低",
+                "anyOf": [
+                  "\\bGPIO_Write\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*\\)",
+                  "(?:\\bGPIO_SetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*,\\s*\\bBit_SET\\b\\s*\\))[\\s\\S]*?\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)",
+                  "\\bGPIO_Write\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:(?:65534|0[xX]0*[Ff][Ff][Ff][Ee])[uU]?[lL]?\\b)\\s*\\)*\\s*\\)"
+                ],
+                "failHint": "再检查一下，初始只让 PE0 为低。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-5",
+            "title": "第 5 步：识别一次完整按键",
+            "goal": "检查低电平，按一次只切换一次。",
+            "contextNote": "在 main() 的 while (1) 内填写，每轮都会执行。",
+            "placeholder": "请用 C 语言完成「识别一次完整按键」…",
+            "guideHint": "【思路引导】触点刚碰上时可能抖几下。先等约 20 ms，再读一次，仍为低才移灯。长按也只能移一次，松手后再等一小段。",
+            "codeHint": {
+              "summary": "检查低电平，按一次只切换一次。",
+              "items": [
+                {
+                  "name": "GPIO_ReadInputDataBit",
+                  "signature": "uint8_t GPIO_ReadInputDataBit(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)",
+                  "role": "读取引脚实际电平，低表示按下。",
+                  "usage": "GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET"
+                },
+                {
+                  "name": "delay_ms",
+                  "signature": "void delay_ms(uint16_t ms)",
+                  "role": "给机械触点留出稳定时间。",
+                  "usage": "delay_ms(20);"
+                },
+                {
+                  "name": "GPIO_Write",
+                  "signature": "void GPIO_Write(GPIO_TypeDef *GPIOx, uint16_t PortVal)",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIO_Write(GPIOE, (uint16_t)(~led));"
+                }
+              ]
+            },
+            "referenceCode": "if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n    delay_ms(20);\n    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n        led <<= 1;\n        if (led == 0) led = 1;\n        GPIO_Write(GPIOE, (uint16_t)(~led));\n        while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) { }\n        delay_ms(20);\n    }\n}",
+            "passExplain": "初始 PE0 亮，第一次确认按下后 PE1 亮。第 16 次又回到 PE0。",
+            "checks": [
+              {
+                "label": "按下时才进入处理分支",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*(?:\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\))\\s*\\)"
+                ],
+                "failHint": "再检查一下，按下时才进入处理分支。"
+              },
+              {
+                "label": "按住时在 while 里等到松手",
+                "anyOf": [
+                  "\\bwhile\\b\\s*\\(\\s*(?:\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\))\\s*\\)"
+                ],
+                "failHint": "再检查一下，按住时在 while 里等到松手。"
+              },
+              {
+                "label": "取反后只点亮选中的一盏，或先全灭再拉低一位",
+                "anyOf": [
+                  "\\bGPIO_Write\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*\\)",
+                  "(?:\\bGPIO_SetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*,\\s*\\bBit_SET\\b\\s*\\))[\\s\\S]*?\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOE\\b\\s*,\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)"
+                ],
+                "failHint": "再检查一下，取反后只点亮选中的一盏，或先全灭再拉低一位。"
+              },
+              {
+                "label": "把亮点向左移动一位，或递增下标",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*<<=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*=\\s*[A-Za-z_]\\w*\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，把亮点向左移动一位，或递增下标。"
+              },
+              {
+                "label": "第 16 盏之后回到第 1 盏",
+                "anyOf": [
+                  "(?:\\bif\\b\\s*\\(\\s*[A-Za-z_]\\w*\\s*==\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)|\\bif\\b\\s*\\(\\s*!\\s*[A-Za-z_]\\w*\\s*\\)|\\bif\\b\\s*\\(\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*==\\s*[A-Za-z_]\\w*\\s*\\))[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*;",
+                  "%\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "\\&\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b",
+                  "[A-Za-z_]\\w*\\s*<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，第 16 盏之后回到第 1 盏。"
+              },
+              {
+                "label": "首次检测后延时，再读一次确认，最后等松手",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*(?:\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\))\\s*\\)[\\s\\S]*?[Dd]elay\\w*\\s*\\(\\s*[1-9]\\d*[\\s\\S]*?\\bif\\b\\s*\\(\\s*(?:\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\))\\s*\\)[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\bGPIO_ReadInputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\))\\s*\\)"
+                ],
+                "failHint": "再检查一下，首次检测后延时，再读一次确认，最后等松手。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\&",
+                "message": "ODR 选上拉，真实电平从 IDR 读。"
+              }
+            ]
+          }
+        ]
+      },
+      "reg": {
+        "label": "直接操作寄存器",
+        "summary": "从时钟使能位开始，按位配置寄存器。轮询上拉按键，每次确认按下后移一盏灯。",
+        "overviewTips": "本路线共 5 步。打开外设时钟 → 配置 PE0~PE15 → 配置 PA0 → 点亮起始灯 → 识别一次完整按键。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    while (1) {\n        /* __STEP_5__ */\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    RCC->APB2ENR |= (1u << 2) | (1u << 6);\n\n    GPIOE->CRL = 0x33333333u;\n    GPIOE->CRH = 0x33333333u;\n\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000008u;\n    GPIOA->ODR |= (1u << 0);\n\n    GPIOE->ODR = (uint16_t)(~led);\n\n    while (1) {\n        if ((GPIOA->IDR & 0x0001u) == 0) {\n            delay_ms(20);\n            if ((GPIOA->IDR & 0x0001u) == 0) {\n                led <<= 1;\n                if (led == 0) led = 1;\n                GPIOE->ODR = (uint16_t)(~led);\n                while ((GPIOA->IDR & 0x0001u) == 0) { }\n                delay_ms(20);\n            }\n        }\n    }\n}",
+        "pitfalls": [
+          "输出 0 才亮，写反时会看到相反的灯态。",
+          "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
+          "只改选中的位。普通配置字段先清后写，状态标志要按各自的清除规则操作。"
+        ],
+        "steps": [
+          {
+            "id": "reg-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、GPIOE 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE 挂在 APB2 上。多个开关用按位或合在一起。",
+            "codeHint": {
+              "summary": "开启 GPIOA、GPIOE 的时钟。",
+              "items": [
+                {
+                  "name": "RCC->APB2ENR",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN | bit6 IOPEEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit2 IOPAEN | bit6 IOPEEN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "打开 APB2 上的 GPIOA、GPIOE 时钟。",
+                  "usage": "RCC->APB2ENR |= (1u << 2) | (1u << 6);"
+                }
+              ]
+            },
+            "referenceCode": "RCC->APB2ENR |= (1u << 2) | (1u << 6);",
+            "passExplain": "开启 GPIOA、GPIOE 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:68|0[xX]0*44)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB2 的 GPIOE 时钟（bit6）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:64|0[xX]0*40)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPEEN\\b|\\bRCC_APB2Periph_GPIOE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:6|0[xX]0*6)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:68|0[xX]0*44)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，GPIOE 对应 bit6，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "APB1ENR\\s*[^;]*(?:GPIOA|GPIOE)",
+                "message": "打开 APB2 上的 GPIOA、GPIOE 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "reg-2",
+            "title": "第 2 步：配置 PE0~PE15",
+            "goal": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PE0~PE15」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 每个脚占 4 位，先把旧配置擦干净，再填 0011。",
+            "codeHint": {
+              "summary": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIOE->CRL",
+                  "bitDiagram": "GPIOE->CRL\n位域  | [31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "bits": "[31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "GPIOE->CRL = 0x33333333u;"
+                },
+                {
+                  "name": "GPIOE->CRH",
+                  "bitDiagram": "GPIOE->CRH\n位域  | [31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "bits": "[31:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0011₂ = 0x3，写到目标位后为 0x33333333",
+                  "role": "把 PE0~PE15 配成50 MHz 通用推挽输出。",
+                  "usage": "GPIOE->CRH = 0x33333333u;"
+                }
+              ]
+            },
+            "referenceCode": "GPIOE->CRL = 0x33333333u;\nGPIOE->CRH = 0x33333333u;",
+            "passExplain": "PE0~PE15 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "GPIOE->CRL 的八组字段都填 0011",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(*\\s*(?:(?:858993459|0[xX]0*33333333)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，GPIOE->CRL 的八组字段都填 0011。"
+              },
+              {
+                "label": "GPIOE->CRH 的八组字段都填 0011",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(*\\s*(?:(?:858993459|0[xX]0*33333333)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，GPIOE->CRH 的八组字段都填 0011。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-3",
+            "title": "第 3 步：配置 PA0",
+            "goal": "把 PA0 配成片内上拉输入。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA0」…",
+            "guideHint": "【思路引导】按键松开时电路断开，要用内部电阻把输入拉高。按下接地才会稳定读到 0。 每个脚占 4 位，先把旧配置擦干净，再填 1000。",
+            "codeHint": {
+              "summary": "把 PA0 配成片内上拉输入。",
+              "items": [
+                {
+                  "name": "GPIOA->CRL",
+                  "bitDiagram": "GPIOA->CRL\n位域  | [3:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 1000₂ = 0x8，写到目标位后为 0x00000008",
+                  "bits": "[3:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "1000₂ = 0x8，写到目标位后为 0x00000008",
+                  "role": "把 PA0 配成片内上拉输入。",
+                  "usage": "GPIOA->CRL &= ~0x0000000Fu;\nGPIOA->CRL |= 0x00000008u;"
+                },
+                {
+                  "name": "GPIOA->ODR",
+                  "bitDiagram": "GPIOA->ODR\n位域  | bit0\n------+----------------------------\n写法  | 1 上拉，0 下拉",
+                  "bits": "bit0",
+                  "value": "1 上拉，0 下拉",
+                  "role": "输入模式 1000 只选了上下拉，方向还要看这一位。",
+                  "usage": "GPIOA->ODR |= (1u << 0);"
+                }
+              ]
+            },
+            "referenceCode": "GPIOA->CRL &= ~0x0000000Fu;\nGPIOA->CRL |= 0x00000008u;\nGPIOA->ODR |= (1u << 0);",
+            "passExplain": "PA0 已用片内上拉输入工作。下一步从 IDR 读按键。",
+            "checks": [
+              {
+                "label": "只清 GPIOA->CRL 的 [3:0]",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，只清 GPIOA->CRL 的 [3:0]。"
+              },
+              {
+                "label": "清完再写入 0x8",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*;[\\s\\S]*?\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\|=\\s*(?:\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，清完再写入 0x8。"
+              },
+              {
+                "label": "ODR 对应位置 1 选上拉",
+                "anyOf": [
+                  "(?:\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;)"
+                ],
+                "failHint": "再检查一下，ODR 对应位置 1 选上拉。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*0[xX]",
+                "message": "整字覆盖 GPIOA->CRL 会改到别的脚。用掩码只清 [3:0]。"
+              }
+            ]
+          },
+          {
+            "id": "reg-4",
+            "title": "第 4 步：点亮起始灯",
+            "goal": "初始只亮 PE0。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「点亮起始灯」…",
+            "guideHint": "【思路引导】led 初值是 1，逐位取反后得到 0xFFFE。",
+            "codeHint": {
+              "summary": "初始只亮 PE0。",
+              "items": [
+                {
+                  "name": "GPIOE->ODR",
+                  "bitDiagram": "GPIOE->ODR\n位域  | [15:0] → PE15…PE0\n------+----------------------------\n写法  | ~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "bits": "[15:0] → PE15…PE0",
+                  "value": "~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIOE->ODR = (uint16_t)(~led);"
+                }
+              ]
+            },
+            "referenceCode": "GPIOE->ODR = (uint16_t)(~led);",
+            "passExplain": "PE0 为低，其余 15 位为高。",
+            "checks": [
+              {
+                "label": "初始只让 PE0 为低",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*;",
+                  "(?:\\bGPIOE\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;|\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;)[\\s\\S]*?\\bGPIOE\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*;",
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\(*\\s*(?:(?:65534|0[xX]0*[Ff][Ff][Ff][Ee])[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，初始只让 PE0 为低。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-5",
+            "title": "第 5 步：识别一次完整按键",
+            "goal": "检查低电平，按一次只切换一次。",
+            "contextNote": "在 main() 的 while (1) 内填写，每轮都会执行。",
+            "placeholder": "请用 C 语言完成「识别一次完整按键」…",
+            "guideHint": "【思路引导】触点刚碰上时可能抖几下。先等约 20 ms，再读一次，仍为低才移灯。长按也只能移一次，松手后再等一小段。",
+            "codeHint": {
+              "summary": "检查低电平，按一次只切换一次。",
+              "items": [
+                {
+                  "name": "GPIOA->IDR",
+                  "bitDiagram": "GPIOA->IDR\n位域  | bit0\n------+----------------------------\n写法  | 0 按下 | 1 松开",
+                  "bits": "bit0",
+                  "value": "0 按下 | 1 松开",
+                  "role": "只看按键所在位，别的脚可能同时为高。",
+                  "usage": "(GPIOA->IDR & 0x0001u) == 0"
+                },
+                {
+                  "name": "GPIOE->ODR",
+                  "bitDiagram": "GPIOE->ODR\n位域  | [15:0] → PE15…PE0\n------+----------------------------\n写法  | ~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "bits": "[15:0] → PE15…PE0",
+                  "value": "~0x0001 → 0xFFFE，~0x0002 → 0xFFFD",
+                  "role": "用一个 1 标出灯的位置，输出前取反，只有这一位变低。",
+                  "usage": "GPIOE->ODR = (uint16_t)(~led);"
+                }
+              ]
+            },
+            "referenceCode": "if ((GPIOA->IDR & 0x0001u) == 0) {\n    delay_ms(20);\n    if ((GPIOA->IDR & 0x0001u) == 0) {\n        led <<= 1;\n        if (led == 0) led = 1;\n        GPIOE->ODR = (uint16_t)(~led);\n        while ((GPIOA->IDR & 0x0001u) == 0) { }\n        delay_ms(20);\n    }\n}",
+            "passExplain": "初始 PE0 亮，第一次确认按下后 PE1 亮。第 16 次又回到 PE0。",
+            "checks": [
+              {
+                "label": "按下时才进入处理分支",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*(?:\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*)\\s*\\)"
+                ],
+                "failHint": "再检查一下，按下时才进入处理分支。"
+              },
+              {
+                "label": "按住时在 while 里等到松手",
+                "anyOf": [
+                  "\\bwhile\\b\\s*\\(\\s*(?:\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*)\\s*\\)"
+                ],
+                "failHint": "再检查一下，按住时在 while 里等到松手。"
+              },
+              {
+                "label": "取反后只点亮选中的一盏，或先全灭再拉低一位",
+                "anyOf": [
+                  "\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\(*\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\(*\\s*~\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*\\)*\\s*;",
+                  "(?:\\bGPIOE\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;|\\bGPIOE\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:65535|0[xX]0*[Ff][Ff][Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_All\\b)\\s*\\)*\\s*;)[\\s\\S]*?\\bGPIOE\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:[A-Za-z_]\\w*|\\(*\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*[A-Za-z_]\\w*\\s*\\)*)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，取反后只点亮选中的一盏，或先全灭再拉低一位。"
+              },
+              {
+                "label": "把亮点向左移动一位，或递增下标",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*<<=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*=\\s*[A-Za-z_]\\w*\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，把亮点向左移动一位，或递增下标。"
+              },
+              {
+                "label": "第 16 盏之后回到第 1 盏",
+                "anyOf": [
+                  "(?:\\bif\\b\\s*\\(\\s*[A-Za-z_]\\w*\\s*==\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)|\\bif\\b\\s*\\(\\s*!\\s*[A-Za-z_]\\w*\\s*\\)|\\bif\\b\\s*\\(\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*==\\s*[A-Za-z_]\\w*\\s*\\))[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*;",
+                  "%\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "\\&\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b",
+                  "[A-Za-z_]\\w*\\s*<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b",
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>\\s*(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，第 16 盏之后回到第 1 盏。"
+              },
+              {
+                "label": "首次检测后延时，再读一次确认，最后等松手",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*(?:\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*)\\s*\\)[\\s\\S]*?[Dd]elay\\w*\\s*\\(\\s*[1-9]\\d*[\\s\\S]*?\\bif\\b\\s*\\(\\s*(?:\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*)\\s*\\)[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:\\bBit_RESET\\b|\\bRESET\\b|(?:0|0[xX]0*0)[uU]?[lL]?\\b)|!\\s*\\(*\\s*\\bGPIOA\\b\\s*\\->\\s*\\bIDR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bGPIO_IDR_IDR0\\b|\\bGPIO_Pin_0\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*)\\s*\\)"
+                ],
+                "failHint": "再检查一下，首次检测后延时，再读一次确认，最后等松手。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\&",
+                "message": "ODR 选上拉，真实电平从 IDR 读。"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "CODE-03",
+    "title": "TIM3 每 2 秒翻转 PA0",
+    "category": "homework",
+    "categoryLabel": "老师作业3",
+    "chapter": "08",
+    "chapterName": "第8章 定时器",
+    "difficulty": "进阶",
+    "source": "08_第八章精简复习.md > 二、重点知识 > 8.4 普通定时器的使用（对应第三次作业）",
+    "summary": "用 TIM3 更新中断定时改变 PA0 电平。",
+    "hardwareNotes": [
+      "SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。APB1 二分频，PCLK1 = 36 MHz，TIM3 输入时钟为 72 MHz。",
+      "使用 STM32F103VET6 启动文件和设备头文件，SystemInit() 已配置系统时钟。固件库路线需链接对应标准外设库模块。",
+      "计数时钟为 72 MHz ÷ 7200 = 10 kHz，每拍 0.1 ms。PSC 和 ARR 写入的都是实际数量减 1。",
+      "原作业手稿误写 72000-1，结果 71999 超过 16 位上限 65535，会溢出截断。讲义标准应改为 PSC=7200-1, ARR=20000-1。也可用 PSC=36000-1, ARR=4000-1。"
+    ],
+    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。APB1 二分频，PCLK1 = 36 MHz，TIM3 输入时钟为 72 MHz。PA0 设为 50 MHz 通用推挽输出，初始为低。用 TIM3 内部时钟向上计数，每计满 2 秒，在更新中断中翻转 PA0 一次。写出时基计算、初始化及中断处理，主循环空转。",
+    "flowPrompt": "请把下面打乱的初始化与控制流程按正确执行顺序排列：",
+    "flowHint": "时钟给外设提供工作节拍，所以先开时钟，再安排引脚。先配置请求来源，再放行中断，最后看一次触发会做什么。",
+    "flowSteps": [
+      {
+        "id": "s1",
+        "title": "开启外设时钟",
+        "detail": "打开 GPIOA、TIM3。",
+        "whyOrder": "时钟关闭时，配置写入不能按预期生效。"
+      },
+      {
+        "id": "s2",
+        "title": "配置引脚与起始状态",
+        "detail": "PA0 推挽输出，初始拉低。",
+        "whyOrder": "先给信号安排好输入输出方向，避免程序开始处理时引脚还没准备好。"
+      },
+      {
+        "id": "s3",
+        "title": "装入定时参数",
+        "detail": "TIM3 向上计数，PSC = 7199，ARR = 19999。",
+        "whyOrder": "先确定一拍多长，再决定要数多少拍，最后装载参数。"
+      },
+      {
+        "id": "s4",
+        "title": "放行中断并启动",
+        "detail": "配置 NVIC，清 UIF，开更新中断，启动 TIM3。",
+        "whyOrder": "初始化本身可能置 UIF，先清再启动，第一段时间才完整。"
+      },
+      {
+        "id": "s5",
+        "title": "计满后进入中断",
+        "detail": "判断并清更新请求。翻转 PA0。",
+        "whyOrder": "只有真实的更新才算一次到时。清掉标志，避免重复响应。"
+      }
+    ],
+    "modes": {
+      "std": {
+        "label": "固件库函数（标准外设库）",
+        "summary": "用标准外设库填写结构体并调用初始化函数。用 TIM3 更新中断定时改变 PA0 电平。",
+        "overviewTips": "本路线共 7 步。打开外设时钟 → 配置 PA0 → 给灯设初值 → 算出并装入时基 → 放行 TIM3 中断 → 清旧标志，再启动 → 处理更新中断。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_tim.h\"\n#include \"misc.h\"\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    TIM_TimeBaseInitTypeDef tim = {0};\n    NVIC_InitTypeDef nvic;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    /* __STEP_5__ */\n\n    /* __STEP_6__ */\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* __STEP_7__ */\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_tim.h\"\n#include \"misc.h\"\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    TIM_TimeBaseInitTypeDef tim = {0};\n    NVIC_InitTypeDef nvic;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
+        "pitfalls": [
+          "计数从 0 开始，PSC 和 ARR 都要减 1。",
+          "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
+          "结构体填完还要调用初始化函数，改局部变量不会自动改引脚。"
+        ],
+        "steps": [
+          {
+            "id": "std-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、TIM3 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。",
+            "codeHint": {
+              "summary": "开启 GPIOA、TIM3 的时钟。",
+              "items": [
+                {
+                  "name": "RCC_APB2PeriphClockCmd",
+                  "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
+                  "role": "打开 APB2 上的 GPIOA 时钟。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);"
+                },
+                {
+                  "name": "RCC_APB1PeriphClockCmd",
+                  "signature": "void RCC_APB1PeriphClockCmd(uint32_t RCC_APB1Periph, FunctionalState NewState)",
+                  "role": "打开 APB1 上的 TIM3 时钟。",
+                  "usage": "RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "/* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\nRCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\nRCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);",
+            "passExplain": "开启 GPIOA、TIM3 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB1 的 TIM3 时钟（bit1）",
+                "anyOf": [
+                  "\\bRCC_APB1PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB1PeriphClockCmd，TIM3 对应 bit1，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOA)",
+                "message": "打开 APB2 上的 GPIOA 时钟。"
+              },
+              {
+                "pattern": "RCC_APB2PeriphClockCmd\\s*\\([^;]*(?:TIM3)",
+                "message": "打开 APB1 上的 TIM3 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "std-2",
+            "title": "第 2 步：配置 PA0",
+            "goal": "把 PA0 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA0」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PA0 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PA0 配成50 MHz 通用推挽输出。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_0;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOA, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "/* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\ngpio.GPIO_Pin = GPIO_Pin_0;\ngpio.GPIO_Mode = GPIO_Mode_Out_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOA, &gpio);",
+            "passExplain": "PA0 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_0",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_0。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_Out_PP",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_Out_PP\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_Out_PP。"
+              },
+              {
+                "label": "把 GPIO_Speed 设为 GPIO_Speed_50MHz",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Speed\\b\\s*=\\s*\\(*\\s*\\bGPIO_Speed_50MHz\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Speed 设为 GPIO_Speed_50MHz。"
+              },
+              {
+                "label": "把配置写入 GPIOA",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOA。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-3",
+            "title": "第 3 步：给灯设初值",
+            "goal": "让 PA0 输出低电平，灯亮。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「给灯设初值」…",
+            "guideHint": "【思路引导】灯的另一端接电源。两端都高就没有点亮它的电流，输出低才亮。只点名要动的脚。",
+            "codeHint": {
+              "summary": "让 PA0 输出低电平，灯亮。",
+              "items": [
+                {
+                  "name": "GPIO_ResetBits",
+                  "signature": "void GPIO_ResetBits(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)",
+                  "role": "让 PA0 输出低电平，灯亮。",
+                  "usage": "GPIO_ResetBits(GPIOA, GPIO_Pin_0);"
+                }
+              ]
+            },
+            "referenceCode": "/* 先拉低 PA0，第一次计满后变高。 */\nGPIO_ResetBits(GPIOA, GPIO_Pin_0);",
+            "passExplain": "第一轮循环或第一次中断有了明确的起点。",
+            "checks": [
+              {
+                "label": "让 PA0 输出低电平，灯亮。",
+                "anyOf": [
+                  "(?:\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*\\bBit_RESET\\b\\s*\\))"
+                ],
+                "failHint": "再检查一下，让 PA0 输出低电平，灯亮。。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-4",
+            "title": "第 4 步：算出并装入时基",
+            "goal": "让 TIM3 向上数，每 2 秒更新一次。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「算出并装入时基」…",
+            "guideHint": "【思路引导】72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。",
+            "codeHint": {
+              "summary": "让 TIM3 向上数，每 2 秒更新一次。",
+              "items": [
+                {
+                  "name": "TIM_TimeBaseInit",
+                  "signature": "void TIM_TimeBaseInit(TIM_TypeDef *TIMx, TIM_TimeBaseInitTypeDef *init)",
+                  "role": "把分频、计数上限和方向写入定时器，并产生一次更新。",
+                  "usage": "tim.TIM_Prescaler = 7200 - 1;\ntim.TIM_Period = 20000 - 1;\ntim.TIM_CounterMode = TIM_CounterMode_Up;\ntim.TIM_ClockDivision = TIM_CKD_DIV1;\nTIM_TimeBaseInit(TIM3, &tim);"
+                }
+              ]
+            },
+            "referenceCode": "/* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\ntim.TIM_Prescaler = 7200 - 1;\ntim.TIM_Period = 20000 - 1;\ntim.TIM_CounterMode = TIM_CounterMode_Up;\ntim.TIM_ClockDivision = TIM_CKD_DIV1;\nTIM_TimeBaseInit(TIM3, &tim);",
+            "passExplain": "7200 × 20000 ÷ 72000000 = 2 秒。初始化还可能留下更新标志，下一步要处理它。",
+            "checks": [
+              {
+                "label": "预分频数减 1 写入 PSC",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:7199|0[xX]0*1[Cc]1[Ff])[uU]?[lL]?\\b|(?:7200|0[xX]0*1[Cc]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:3599|0[xX]0*[Ee]0[Ff])[uU]?[lL]?\\b|(?:3600|0[xX]0*[Ee]10)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:35999|0[xX]0*8[Cc]9[Ff])[uU]?[lL]?\\b|(?:36000|0[xX]0*8[Cc][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:14399|0[xX]0*383[Ff])[uU]?[lL]?\\b|(?:14400|0[xX]0*3840)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，预分频数减 1 写入 PSC。"
+              },
+              {
+                "label": "计数拍数减 1 写入 ARR",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:19999|0[xX]0*4[Ee]1[Ff])[uU]?[lL]?\\b|(?:20000|0[xX]0*4[Ee]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:39999|0[xX]0*9[Cc]3[Ff])[uU]?[lL]?\\b|(?:40000|0[xX]0*9[Cc]40)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:3999|0[xX]0*[Ff]9[Ff])[uU]?[lL]?\\b|(?:4000|0[xX]0*[Ff][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:9999|0[xX]0*270[Ff])[uU]?[lL]?\\b|(?:10000|0[xX]0*2710)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，计数拍数减 1 写入 ARR。"
+              },
+              {
+                "label": "两项要配对，(PSC+1) × (ARR+1) = 144000000",
+                "anyOf": [
+                  "^(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:7199|0[xX]0*1[Cc]1[Ff])[uU]?[lL]?\\b|(?:7200|0[xX]0*1[Cc]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:19999|0[xX]0*4[Ee]1[Ff])[uU]?[lL]?\\b|(?:20000|0[xX]0*4[Ee]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:3599|0[xX]0*[Ee]0[Ff])[uU]?[lL]?\\b|(?:3600|0[xX]0*[Ee]10)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:39999|0[xX]0*9[Cc]3[Ff])[uU]?[lL]?\\b|(?:40000|0[xX]0*9[Cc]40)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:35999|0[xX]0*8[Cc]9[Ff])[uU]?[lL]?\\b|(?:36000|0[xX]0*8[Cc][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:3999|0[xX]0*[Ff]9[Ff])[uU]?[lL]?\\b|(?:4000|0[xX]0*[Ff][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Prescaler\\b\\s*=\\s*\\(*\\s*(?:(?:14399|0[xX]0*383[Ff])[uU]?[lL]?\\b|(?:14400|0[xX]0*3840)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_Period\\b\\s*=\\s*\\(*\\s*(?:(?:9999|0[xX]0*270[Ff])[uU]?[lL]?\\b|(?:10000|0[xX]0*2710)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)"
+                ],
+                "failHint": "按 0.1 ms 一拍算，预分频写 7199，自动重载写 19999。"
+              },
+              {
+                "label": "把 TIM_CounterMode 设为 TIM_CounterMode_Up",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_CounterMode\\b\\s*=\\s*\\(*\\s*\\bTIM_CounterMode_Up\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 TIM_CounterMode 设为 TIM_CounterMode_Up。"
+              },
+              {
+                "label": "把 TIM_ClockDivision 设为 TIM_CKD_DIV1",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bTIM_ClockDivision\\b\\s*=\\s*\\(*\\s*\\bTIM_CKD_DIV1\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 TIM_ClockDivision 设为 TIM_CKD_DIV1。"
+              },
+              {
+                "label": "提交时基参数",
+                "anyOf": [
+                  "\\bTIM_TimeBaseInit\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，提交时基参数。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\b(?:72000|71999|0[xX]0*11940|0[xX]0*1193[fF])[uUlL]*\\b",
+                "message": "72000-1 得到 71999，超过 16 位上限 65535，会截断。请改用 7200-1，并重新配对 ARR。"
+              }
+            ]
+          },
+          {
+            "id": "std-5",
+            "title": "第 5 步：放行 TIM3 中断",
+            "goal": "在 NVIC 中使能 TIM3_IRQn。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「放行 TIM3 中断」…",
+            "guideHint": "【思路引导】外设提出请求后，内核还要放行 IRQ29，才能进入 TIM3_IRQHandler。中断号和外设名称里的数字是两回事。",
+            "codeHint": {
+              "summary": "在 NVIC 中使能 TIM3_IRQn。",
+              "items": [
+                {
+                  "name": "NVIC_PriorityGroupConfig",
+                  "signature": "void NVIC_PriorityGroupConfig(uint32_t NVIC_PriorityGroup)",
+                  "role": "分组决定几位用来抢占，几位用于同级排序。",
+                  "usage": "NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);"
+                },
+                {
+                  "name": "NVIC_Init",
+                  "signature": "void NVIC_Init(NVIC_InitTypeDef *init)",
+                  "role": "把中断号、优先级和通道开关送到内核。",
+                  "usage": "nvic.NVIC_IRQChannel = TIM3_IRQn;\nnvic.NVIC_IRQChannelPreemptionPriority = 1;\nnvic.NVIC_IRQChannelSubPriority = 1;\nnvic.NVIC_IRQChannelCmd = ENABLE;\nNVIC_Init(&nvic);"
+                }
+              ]
+            },
+            "referenceCode": "/* 允许 TIM3 的中断请求送到处理器。 */\nNVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\nnvic.NVIC_IRQChannel = TIM3_IRQn;\nnvic.NVIC_IRQChannelPreemptionPriority = 1;\nnvic.NVIC_IRQChannelSubPriority = 1;\nnvic.NVIC_IRQChannelCmd = ENABLE;\nNVIC_Init(&nvic);",
+            "passExplain": "TIM3 的请求现在可以送到处理器。",
+            "checks": [
+              {
+                "label": "把 NVIC_IRQChannel 设为 TIM3_IRQn",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannel\\b\\s*=\\s*\\(*\\s*\\bTIM3_IRQn\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 NVIC_IRQChannel 设为 TIM3_IRQn。"
+              },
+              {
+                "label": "把 NVIC_IRQChannelCmd 设为 ENABLE",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelCmd\\b\\s*=\\s*\\(*\\s*\\bENABLE\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 NVIC_IRQChannelCmd 设为 ENABLE。"
+              },
+              {
+                "label": "调用 NVIC_Init 提交通道配置",
+                "anyOf": [
+                  "\\bNVIC_Init\\b\\s*\\(\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，调用 NVIC_Init 提交通道配置。"
+              },
+              {
+                "label": "填写 NVIC_IRQChannelPreemptionPriority",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelPreemptionPriority\\b\\s*=\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?\\s*;"
+                ],
+                "failHint": "再检查一下，填写 NVIC_IRQChannelPreemptionPriority。"
+              },
+              {
+                "label": "填写 NVIC_IRQChannelSubPriority",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelSubPriority\\b\\s*=\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?\\s*;"
+                ],
+                "failHint": "再检查一下，填写 NVIC_IRQChannelSubPriority。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-6",
+            "title": "第 6 步：清旧标志，再启动",
+            "goal": "先清 UIF，再允许更新中断并启动计数。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「清旧标志，再启动」…",
+            "guideHint": "【思路引导】时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。",
+            "codeHint": {
+              "summary": "先清 UIF，再允许更新中断并启动计数。",
+              "items": [
+                {
+                  "name": "TIM_ClearFlag",
+                  "signature": "void TIM_ClearFlag(TIM_TypeDef *TIMx, uint16_t TIM_FLAG)",
+                  "role": "清初始化带来的更新标志。",
+                  "usage": "TIM_ClearFlag(TIM3, TIM_FLAG_Update);"
+                },
+                {
+                  "name": "TIM_ITConfig",
+                  "signature": "void TIM_ITConfig(TIM_TypeDef *TIMx, uint16_t TIM_IT, FunctionalState NewState)",
+                  "role": "允许更新时发中断请求。",
+                  "usage": "TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);"
+                },
+                {
+                  "name": "TIM_Cmd",
+                  "signature": "void TIM_Cmd(TIM_TypeDef *TIMx, FunctionalState NewState)",
+                  "role": "启动计数。",
+                  "usage": "TIM_Cmd(TIM3, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "/* 清掉装载时基引起的标志，再允许中断并开始计时。 */\nTIM_ClearFlag(TIM3, TIM_FLAG_Update);\nTIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\nTIM_Cmd(TIM3, ENABLE);",
+            "passExplain": "现在要等计数器真正计满，才会触发第一次动作。",
+            "checks": [
+              {
+                "label": "清除初始化的更新标志",
+                "anyOf": [
+                  "(?:\\bTIM_ClearFlag\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_FLAG_Update\\b\\s*\\)|\\bTIM_ClearITPendingBit\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\))"
+                ],
+                "failHint": "再检查一下，清除初始化的更新标志。"
+              },
+              {
+                "label": "清完再开更新中断",
+                "anyOf": [
+                  "(?:\\bTIM_ClearFlag\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_FLAG_Update\\b\\s*\\)|\\bTIM_ClearITPendingBit\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\))[\\s\\S]*?\\bTIM_ITConfig\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "再检查一下，清完再开更新中断。"
+              },
+              {
+                "label": "最后启动计数器",
+                "anyOf": [
+                  "\\bTIM_ITConfig\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*,\\s*\\bENABLE\\b\\s*\\)[\\s\\S]*?\\bTIM_Cmd\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "再检查一下，最后启动计数器。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-7",
+            "title": "第 7 步：处理更新中断",
+            "goal": "每次有效更新翻转 PA0。",
+            "contextNote": "写在 TIM3_IRQHandler() 函数内。这里是中断入口，处理完要让主程序接着跑。",
+            "placeholder": "请用 C 语言完成「处理更新中断」…",
+            "guideHint": "【思路引导】先查更新标志，确认这次确实计满了。及时清掉它，否则退出后可能接着进来。",
+            "codeHint": {
+              "summary": "每次有效更新翻转 PA0。",
+              "items": [
+                {
+                  "name": "TIM_GetITStatus",
+                  "signature": "ITStatus TIM_GetITStatus(TIM_TypeDef *TIMx, uint16_t TIM_IT)",
+                  "role": "确认更新中断有效。",
+                  "usage": "TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET"
+                },
+                {
+                  "name": "TIM_ClearITPendingBit",
+                  "signature": "void TIM_ClearITPendingBit(TIM_TypeDef *TIMx, uint16_t TIM_IT)",
+                  "role": "清掉这次请求。",
+                  "usage": "TIM_ClearITPendingBit(TIM3, TIM_IT_Update);"
+                },
+                {
+                  "name": "GPIO_ReadOutputDataBit",
+                  "signature": "uint8_t GPIO_ReadOutputDataBit(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin)",
+                  "role": "读取输出锁存的那一位。",
+                  "usage": "GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0)"
+                },
+                {
+                  "name": "GPIO_WriteBit",
+                  "signature": "void GPIO_WriteBit(GPIO_TypeDef *GPIOx, uint16_t GPIO_Pin, BitAction BitVal)",
+                  "role": "只翻转 PA0，原来高就拉低，原来低就置高。",
+                  "usage": "GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));"
+                }
+              ]
+            },
+            "referenceCode": "/* 确认更新，清 UIF，只翻转 PA0。 */\nif (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n}",
+            "passExplain": "每 2 秒改变一次电平，亮灭一整轮要 4 秒。",
+            "checks": [
+              {
+                "label": "先确认更新请求",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\bTIM_GetITStatus\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\)\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)"
+                ],
+                "failHint": "再检查一下，先确认更新请求。"
+              },
+              {
+                "label": "确认后清除 UIF",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\bTIM_GetITStatus\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\)\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?(?:\\bTIM_ClearFlag\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_FLAG_Update\\b\\s*\\)|\\bTIM_ClearITPendingBit\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\))"
+                ],
+                "failHint": "再检查一下，确认后清除 UIF。"
+              },
+              {
+                "label": "每次更新翻转 PA0",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\bTIM_GetITStatus\\b\\s*\\(\\s*\\bTIM3\\b\\s*,\\s*\\bTIM_IT_Update\\b\\s*\\)\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\^=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\^\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*[^;]*(?:!|1\\s*-|\\^)[^;]*\\bGPIO_ReadOutputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*\\)*\\s*\\)|\\bif\\b\\s*\\([\\s\\S]*?(?:\\bGPIO_SetBits\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*\\bBit_SET\\b\\s*\\))[\\s\\S]*?\\belse\\b[\\s\\S]*?(?:\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*\\bBit_RESET\\b\\s*\\))|\\bif\\b\\s*\\([\\s\\S]*?(?:\\bGPIO_ResetBits\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*\\bBit_RESET\\b\\s*\\))[\\s\\S]*?\\belse\\b[\\s\\S]*?(?:\\bGPIO_SetBits\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*\\bBit_SET\\b\\s*\\)))"
+                ],
+                "failHint": "再检查一下，每次更新翻转 PA0。"
+              }
+            ],
+            "forbid": []
+          }
+        ]
+      },
+      "reg": {
+        "label": "直接操作寄存器",
+        "summary": "从时钟使能位开始，按位配置寄存器。用 TIM3 更新中断定时改变 PA0 电平。",
+        "overviewTips": "本路线共 7 步。打开外设时钟 → 配置 PA0 → 给灯设初值 → 算出并装入时基 → 放行 TIM3 中断 → 清旧标志，再启动 → 处理更新中断。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n\nint main(void)\n{\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    /* __STEP_5__ */\n\n    /* __STEP_6__ */\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* __STEP_7__ */\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nint main(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC->ISER[0] = (1u << 29);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        GPIOA->ODR ^= (1u << 0);\n    }\n}",
+        "pitfalls": [
+          "计数从 0 开始，PSC 和 ARR 都要减 1。",
+          "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
+          "只改选中的位。普通配置字段先清后写，状态标志要按各自的清除规则操作。"
+        ],
+        "steps": [
+          {
+            "id": "reg-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、TIM3 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。",
+            "codeHint": {
+              "summary": "开启 GPIOA、TIM3 的时钟。",
+              "items": [
+                {
+                  "name": "RCC->APB2ENR",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit2 IOPAEN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "打开 APB2 上的 GPIOA 时钟。",
+                  "usage": "RCC->APB2ENR |= (1u << 2);"
+                },
+                {
+                  "name": "RCC->APB1ENR",
+                  "bitDiagram": "RCC->APB1ENR\n位域  | bit1 TIM3EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit1 TIM3EN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "打开 APB1 上的 TIM3 时钟。",
+                  "usage": "RCC->APB1ENR |= (1u << 1);"
+                }
+              ]
+            },
+            "referenceCode": "/* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\nRCC->APB2ENR |= (1u << 2);\nRCC->APB1ENR |= (1u << 1);",
+            "passExplain": "开启 GPIOA、TIM3 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB1 的 TIM3 时钟（bit1）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB1ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB1ENR，TIM3 对应 bit1，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "APB1ENR\\s*[^;]*(?:GPIOA)",
+                "message": "打开 APB2 上的 GPIOA 时钟。"
+              },
+              {
+                "pattern": "APB2ENR\\s*[^;]*(?:TIM3)",
+                "message": "打开 APB1 上的 TIM3 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "reg-2",
+            "title": "第 2 步：配置 PA0",
+            "goal": "把 PA0 配成50 MHz 通用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA0」…",
+            "guideHint": "【思路引导】推挽能主动拉高和拉低，适合控制灯。速度字段限制输出变化速度，灯的闪烁快慢由程序决定。 每个脚占 4 位，先把旧配置擦干净，再填 0011。",
+            "codeHint": {
+              "summary": "把 PA0 配成50 MHz 通用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIOA->CRL",
+                  "bitDiagram": "GPIOA->CRL\n位域  | [3:0] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0011₂ = 0x3，写到目标位后为 0x00000003",
+                  "bits": "[3:0] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0011₂ = 0x3，写到目标位后为 0x00000003",
+                  "role": "把 PA0 配成50 MHz 通用推挽输出。",
+                  "usage": "GPIOA->CRL &= ~0x0000000Fu;\nGPIOA->CRL |= 0x00000003u;"
+                }
+              ]
+            },
+            "referenceCode": "/* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\nGPIOA->CRL &= ~0x0000000Fu;\nGPIOA->CRL |= 0x00000003u;",
+            "passExplain": "PA0 已用50 MHz 通用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "只清 GPIOA->CRL 的 [3:0]",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，只清 GPIOA->CRL 的 [3:0]。"
+              },
+              {
+                "label": "清完再写入 0x3",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*;[\\s\\S]*?\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\|=\\s*(?:\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967280|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff][Ff]0)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，清完再写入 0x3。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*0[xX]",
+                "message": "整字覆盖 GPIOA->CRL 会改到别的脚。用掩码只清 [3:0]。"
+              }
+            ]
+          },
+          {
+            "id": "reg-3",
+            "title": "第 3 步：给灯设初值",
+            "goal": "让 PA0 输出低电平，灯亮。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「给灯设初值」…",
+            "guideHint": "【思路引导】灯的另一端接电源。两端都高就没有点亮它的电流，输出低才亮。只点名要动的脚。",
+            "codeHint": {
+              "summary": "让 PA0 输出低电平，灯亮。",
+              "items": [
+                {
+                  "name": "GPIOA->BRR",
+                  "bitDiagram": "GPIOA->BRR\n位域  | 低 16 位中的掩码 0x0001\n------+----------------------------\n写法  | 选中位写 1，其余写 0",
+                  "bits": "低 16 位中的掩码 0x0001",
+                  "value": "选中位写 1，其余写 0",
+                  "role": "让 PA0 输出低电平，灯亮。",
+                  "usage": "GPIOA->BRR = 0x0001u;"
+                }
+              ]
+            },
+            "referenceCode": "/* 先拉低 PA0，第一次计满后变高。 */\nGPIOA->BRR = 0x0001u;",
+            "passExplain": "第一轮循环或第一次中断有了明确的起点。",
+            "checks": [
+              {
+                "label": "让 PA0 输出低电平，灯亮。",
+                "anyOf": [
+                  "(?:\\bGPIOA\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*(?:\\(*\\s*(?:(?:65536|0[xX]0*10000)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b\\s*\\)*)\\s*;)"
+                ],
+                "failHint": "再检查一下，让 PA0 输出低电平，灯亮。。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-4",
+            "title": "第 4 步：算出并装入时基",
+            "goal": "让 TIM3 向上数，每 2 秒更新一次。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「算出并装入时基」…",
+            "guideHint": "【思路引导】72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。",
+            "codeHint": {
+              "summary": "让 TIM3 向上数，每 2 秒更新一次。",
+              "items": [
+                {
+                  "name": "TIM3->PSC",
+                  "bitDiagram": "TIM3->PSC\n位域  | [15:0]\n------+----------------------------\n写法  | 7199",
+                  "bits": "[15:0]",
+                  "value": "7199",
+                  "role": "每 7200 个输入时钟计一拍。",
+                  "usage": "TIM3->PSC = 7200 - 1;"
+                },
+                {
+                  "name": "TIM3->ARR",
+                  "bitDiagram": "TIM3->ARR\n位域  | [15:0]\n------+----------------------------\n写法  | 19999",
+                  "bits": "[15:0]",
+                  "value": "19999",
+                  "role": "从 0 数到这个值，共 ARR+1 拍。",
+                  "usage": "TIM3->ARR = 20000 - 1;"
+                },
+                {
+                  "name": "TIM3->CR1",
+                  "bitDiagram": "TIM3->CR1\n位域  | bit4 DIR\n------+----------------------------\n写法  | 0 向上",
+                  "bits": "bit4 DIR",
+                  "value": "0 向上",
+                  "role": "让计数器从 0 向上加。",
+                  "usage": "TIM3->CR1 &= ~(1u << 4);"
+                },
+                {
+                  "name": "TIM3->EGR",
+                  "bitDiagram": "TIM3->EGR\n位域  | bit0 UG\n------+----------------------------\n写法  | 写 1",
+                  "bits": "bit0 UG",
+                  "value": "写 1",
+                  "role": "先产生一次更新，让分频从第一拍就生效。",
+                  "usage": "TIM3->EGR = 1u;"
+                }
+              ]
+            },
+            "referenceCode": "/* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\nTIM3->PSC = 7200 - 1;\nTIM3->ARR = 20000 - 1;\nTIM3->CR1 &= ~(1u << 4);\nTIM3->EGR = 1u;",
+            "passExplain": "7200 × 20000 ÷ 72000000 = 2 秒。初始化还可能留下更新标志，下一步要处理它。",
+            "checks": [
+              {
+                "label": "预分频数减 1 写入 PSC",
+                "anyOf": [
+                  "\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:7199|0[xX]0*1[Cc]1[Ff])[uU]?[lL]?\\b|(?:7200|0[xX]0*1[Cc]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:3599|0[xX]0*[Ee]0[Ff])[uU]?[lL]?\\b|(?:3600|0[xX]0*[Ee]10)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:35999|0[xX]0*8[Cc]9[Ff])[uU]?[lL]?\\b|(?:36000|0[xX]0*8[Cc][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:14399|0[xX]0*383[Ff])[uU]?[lL]?\\b|(?:14400|0[xX]0*3840)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，预分频数减 1 写入 PSC。"
+              },
+              {
+                "label": "计数拍数减 1 写入 ARR",
+                "anyOf": [
+                  "\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:19999|0[xX]0*4[Ee]1[Ff])[uU]?[lL]?\\b|(?:20000|0[xX]0*4[Ee]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:39999|0[xX]0*9[Cc]3[Ff])[uU]?[lL]?\\b|(?:40000|0[xX]0*9[Cc]40)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:3999|0[xX]0*[Ff]9[Ff])[uU]?[lL]?\\b|(?:4000|0[xX]0*[Ff][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:9999|0[xX]0*270[Ff])[uU]?[lL]?\\b|(?:10000|0[xX]0*2710)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，计数拍数减 1 写入 ARR。"
+              },
+              {
+                "label": "两项要配对，(PSC+1) × (ARR+1) = 144000000",
+                "anyOf": [
+                  "^(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:7199|0[xX]0*1[Cc]1[Ff])[uU]?[lL]?\\b|(?:7200|0[xX]0*1[Cc]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:19999|0[xX]0*4[Ee]1[Ff])[uU]?[lL]?\\b|(?:20000|0[xX]0*4[Ee]20)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:3599|0[xX]0*[Ee]0[Ff])[uU]?[lL]?\\b|(?:3600|0[xX]0*[Ee]10)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:39999|0[xX]0*9[Cc]3[Ff])[uU]?[lL]?\\b|(?:40000|0[xX]0*9[Cc]40)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:35999|0[xX]0*8[Cc]9[Ff])[uU]?[lL]?\\b|(?:36000|0[xX]0*8[Cc][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:3999|0[xX]0*[Ff]9[Ff])[uU]?[lL]?\\b|(?:4000|0[xX]0*[Ff][Aa]0)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)",
+                  "^(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bPSC\\b\\s*=\\s*\\(*\\s*(?:(?:14399|0[xX]0*383[Ff])[uU]?[lL]?\\b|(?:14400|0[xX]0*3840)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)(?=[\\s\\S]*\\bTIM3\\b\\s*\\->\\s*\\bARR\\b\\s*=\\s*\\(*\\s*(?:(?:9999|0[xX]0*270[Ff])[uU]?[lL]?\\b|(?:10000|0[xX]0*2710)[uU]?[lL]?\\b\\s*\\-\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*\\s*;)"
+                ],
+                "failHint": "按 0.1 ms 一拍算，预分频写 7199，自动重载写 19999。"
+              },
+              {
+                "label": "向上计数，DIR 清零",
+                "anyOf": [
+                  "\\bTIM3\\b\\s*\\->\\s*\\bCR1\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:(?:16|0[xX]0*10)[uU]?[lL]?\\b|\\bTIM_CR1_DIR\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bCR1\\b\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，向上计数，DIR 清零。"
+              },
+              {
+                "label": "写 UG 装载预分频",
+                "anyOf": [
+                  "\\bTIM3\\b\\s*\\->\\s*\\bEGR\\b\\s*=\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_EGR_UG\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bTIM3\\b\\s*\\->\\s*\\bEGR\\b\\s*\\|=\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_EGR_UG\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，写 UG 装载预分频。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\b(?:72000|71999|0[xX]0*11940|0[xX]0*1193[fF])[uUlL]*\\b",
+                "message": "72000-1 得到 71999，超过 16 位上限 65535，会截断。请改用 7200-1，并重新配对 ARR。"
+              }
+            ]
+          },
+          {
+            "id": "reg-5",
+            "title": "第 5 步：放行 TIM3 中断",
+            "goal": "在 NVIC 中使能 TIM3_IRQn。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「放行 TIM3 中断」…",
+            "guideHint": "【思路引导】外设提出请求后，内核还要放行 IRQ29，才能进入 TIM3_IRQHandler。中断号和外设名称里的数字是两回事。",
+            "codeHint": {
+              "summary": "在 NVIC 中使能 TIM3_IRQn。",
+              "items": [
+                {
+                  "name": "NVIC->ISER[0]",
+                  "bitDiagram": "NVIC->ISER[0]\n位域  | bit29 → IRQ29\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
+                  "bits": "bit29 → IRQ29",
+                  "value": "写 1 使能，写 0 对其他通道无影响",
+                  "role": "每组装 32 个通道，29 除以 32 余 29。也可写 NVIC_EnableIRQ(TIM3_IRQn);",
+                  "usage": "NVIC->ISER[0] = (1u << 29);"
+                }
+              ]
+            },
+            "referenceCode": "/* 允许 TIM3 的中断请求送到处理器。 */\nNVIC->ISER[0] = (1u << 29);",
+            "passExplain": "TIM3 的请求现在可以送到处理器。",
+            "checks": [
+              {
+                "label": "放行 TIM3_IRQn（IRQ29）",
+                "anyOf": [
+                  "\\bNVIC\\b\\s*\\->\\s*\\bISER\\b\\s*\\[\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\]\\s*=\\s*\\(*\\s*(?:(?:536870912|0[xX]0*20000000)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:29|0[xX]0*1[Dd])[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bNVIC\\b\\s*\\->\\s*\\bISER\\b\\s*\\[\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\]\\s*\\|=\\s*\\(*\\s*(?:(?:536870912|0[xX]0*20000000)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:29|0[xX]0*1[Dd])[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bNVIC_EnableIRQ\\b\\s*\\(\\s*\\bTIM3_IRQn\\b\\s*\\)"
+                ],
+                "failHint": "再检查一下，放行 TIM3_IRQn（IRQ29）。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-6",
+            "title": "第 6 步：清旧标志，再启动",
+            "goal": "先清 UIF，再允许更新中断并启动计数。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「清旧标志，再启动」…",
+            "guideHint": "【思路引导】时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。",
+            "codeHint": {
+              "summary": "先清 UIF，再允许更新中断并启动计数。",
+              "items": [
+                {
+                  "name": "TIM3->SR",
+                  "bitDiagram": "TIM3->SR\n位域  | bit0 UIF\n------+----------------------------\n写法  | 读 1 表示更新，写 0 清除",
+                  "bits": "bit0 UIF",
+                  "value": "读 1 表示更新，写 0 清除",
+                  "role": "只清更新标志，避免把初始化当成第一次计满。",
+                  "usage": "TIM3->SR = (uint16_t)~1u;"
+                },
+                {
+                  "name": "TIM3->DIER",
+                  "bitDiagram": "TIM3->DIER\n位域  | bit0 UIE\n------+----------------------------\n写法  | 1 允许更新中断",
+                  "bits": "bit0 UIE",
+                  "value": "1 允许更新中断",
+                  "role": "计满后发出请求。",
+                  "usage": "TIM3->DIER |= 1u;"
+                },
+                {
+                  "name": "TIM3->CR1",
+                  "bitDiagram": "TIM3->CR1\n位域  | bit0 CEN\n------+----------------------------\n写法  | 1 启动",
+                  "bits": "bit0 CEN",
+                  "value": "1 启动",
+                  "role": "从现在开始计时。",
+                  "usage": "TIM3->CR1 |= 1u;"
+                }
+              ]
+            },
+            "referenceCode": "/* 清掉装载时基引起的标志，再允许中断并开始计时。 */\nTIM3->SR = (uint16_t)~1u;\nTIM3->DIER |= 1u;\nTIM3->CR1 |= 1u;",
+            "passExplain": "现在要等计数器真正计满，才会触发第一次动作。",
+            "checks": [
+              {
+                "label": "清除初始化的更新标志",
+                "anyOf": [
+                  "(?:\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:\\(\\s*uint16_t\\s*\\))?\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;)"
+                ],
+                "failHint": "再检查一下，清除初始化的更新标志。"
+              },
+              {
+                "label": "清完再开更新中断",
+                "anyOf": [
+                  "(?:\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:\\(\\s*uint16_t\\s*\\))?\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;)[\\s\\S]*?\\bTIM3\\b\\s*\\->\\s*\\bDIER\\b\\s*\\|=\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_DIER_UIE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，清完再开更新中断。"
+              },
+              {
+                "label": "最后启动计数器",
+                "anyOf": [
+                  "\\bTIM3\\b\\s*\\->\\s*\\bDIER\\b\\s*\\|=\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_DIER_UIE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;[\\s\\S]*?\\bTIM3\\b\\s*\\->\\s*\\bCR1\\b\\s*\\|=\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_CR1_CEN\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，最后启动计数器。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-7",
+            "title": "第 7 步：处理更新中断",
+            "goal": "每次有效更新翻转 PA0。",
+            "contextNote": "写在 TIM3_IRQHandler() 函数内。这里是中断入口，处理完要让主程序接着跑。",
+            "placeholder": "请用 C 语言完成「处理更新中断」…",
+            "guideHint": "【思路引导】先查更新标志，确认这次确实计满了。及时清掉它，否则退出后可能接着进来。",
+            "codeHint": {
+              "summary": "每次有效更新翻转 PA0。",
+              "items": [
+                {
+                  "name": "TIM3->SR",
+                  "bitDiagram": "TIM3->SR\n位域  | bit0 UIF\n------+----------------------------\n写法  | 读 1 表示更新，写 0 清除",
+                  "bits": "bit0 UIF",
+                  "value": "读 1 表示更新，写 0 清除",
+                  "role": "只清更新标志，避免把初始化当成第一次计满。",
+                  "usage": "TIM3->SR = (uint16_t)~1u;"
+                },
+                {
+                  "name": "GPIOA->ODR",
+                  "bitDiagram": "GPIOA->ODR\n位域  | bit0\n------+----------------------------\n写法  | 异或 0x0001，0 ↔ 1",
+                  "bits": "bit0",
+                  "value": "异或 0x0001，0 ↔ 1",
+                  "role": "只翻转 PA0，原来高就拉低，原来低就置高。",
+                  "usage": "GPIOA->ODR ^= (1u << 0);"
+                }
+              ]
+            },
+            "referenceCode": "/* 确认更新，清 UIF，只翻转 PA0。 */\nif (TIM3->SR & 1u) {\n    TIM3->SR = (uint16_t)~1u;\n    GPIOA->ODR ^= (1u << 0);\n}",
+            "passExplain": "每 2 秒改变一次电平，亮灭一整轮要 4 秒。",
+            "checks": [
+              {
+                "label": "先确认更新请求",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\(*\\s*\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)"
+                ],
+                "failHint": "再检查一下，先确认更新请求。"
+              },
+              {
+                "label": "确认后清除 UIF",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\(*\\s*\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?(?:\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:\\(\\s*uint16_t\\s*\\))?\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*;|\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;)"
+                ],
+                "failHint": "再检查一下，确认后清除 UIF。"
+              },
+              {
+                "label": "每次更新翻转 PA0",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\(*\\s*\\bTIM3\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|\\bTIM_SR_UIF\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\^=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*=\\s*\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\^\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIO_WriteBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*,\\s*[^;]*(?:!|1\\s*-|\\^)[^;]*\\bGPIO_ReadOutputDataBit\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*\\)\\s*\\)*\\s*\\)|\\bif\\b\\s*\\([\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;)[\\s\\S]*?\\belse\\b[\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*(?:\\(*\\s*(?:(?:65536|0[xX]0*10000)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b\\s*\\)*)\\s*;)|\\bif\\b\\s*\\([\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\&=\\s*\\~\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*(?:\\(*\\s*(?:(?:65536|0[xX]0*10000)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*<<\\s*(?:16|0[xX]0*10)[uU]?[lL]?\\b\\s*\\)*)\\s*;)[\\s\\S]*?\\belse\\b[\\s\\S]*?(?:\\bGPIOA\\b\\s*\\->\\s*\\bBSRR\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;|\\bGPIOA\\b\\s*\\->\\s*\\bODR\\b\\s*\\|=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1|0[xX]0*1)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_0\\b)\\s*\\)*\\s*;))"
+                ],
+                "failHint": "再检查一下，每次更新翻转 PA0。"
+              }
+            ],
+            "forbid": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "CODE-04",
+    "title": "USART1 中断接收两字节并回传和",
+    "category": "homework",
+    "categoryLabel": "老师作业4",
+    "chapter": "09",
+    "chapterName": "第9章 串行通信",
+    "difficulty": "综合",
+    "source": "09_第九章精简复习.md > 二、重点知识 > 9.2 STM32 的异步串行通信接口 USART（对应第四次作业）",
+    "summary": "分两次中断接收两个无符号字节，返回 16 位和。",
+    "hardwareNotes": [
+      "SYSCLK = PCLK2 = 72 MHz。USART1 默认 PA9 发、PA10 收，115200 bps，8 位数据、无校验、1 位停止位。",
+      "使用 STM32F103VET6 启动文件和设备头文件，SystemInit() 已配置系统时钟。固件库路线需链接对应标准外设库模块。",
+      "PA9（TX）→ 对端 RX，PA10（RX）← 对端 TX，两端共地。使用匹配的逻辑电平，串口参数两端一致。"
+    ],
+    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。USART1 默认 PA9 发、PA10 收，115200 bps，8 位数据、无校验、1 位停止位。电脑连续发送两个原始数据字节。每次 RXNE 中断只取一个，第一字节要保留到下一次中断。凑齐后用 uint16_t sum 求和，等待 TXE，先发高字节，再等 TXE 发低字节，之后接收下一组。禁止轮询等待接收。",
+    "flowPrompt": "请把下面打乱的初始化与控制流程按正确执行顺序排列：",
+    "flowHint": "时钟给外设提供工作节拍，所以先开时钟，再安排引脚。先配置请求来源，再放行中断，最后看一次触发会做什么。",
+    "flowSteps": [
+      {
+        "id": "s1",
+        "title": "开启外设时钟",
+        "detail": "打开 GPIOA、USART1。",
+        "whyOrder": "时钟关闭时，配置写入不能按预期生效。"
+      },
+      {
+        "id": "s2",
+        "title": "配置引脚与起始状态",
+        "detail": "PA9 复用推挽、PA10 浮空输入。",
+        "whyOrder": "先给信号安排好输入输出方向，避免程序开始处理时引脚还没准备好。"
+      },
+      {
+        "id": "s3",
+        "title": "配置串口参数",
+        "detail": "115200 bps，8-N-1，开启 USART1。",
+        "whyOrder": "先让两端按相同节拍收发，之后才能解释字节内容。"
+      },
+      {
+        "id": "s4",
+        "title": "打开接收中断",
+        "detail": "开启 RXNEIE 并放行 USART1_IRQn。",
+        "whyOrder": "外设允许请求、内核允许响应，两个开关都要开。"
+      },
+      {
+        "id": "s5",
+        "title": "接收并处理",
+        "detail": "判断 RXNE 后读取 DR。第一字节留存，第二字节到达才求和。",
+        "whyOrder": "先取走数据才知道要回送什么，读 DR 还会清 RXNE。"
+      },
+      {
+        "id": "s6",
+        "title": "等待发送空闲再回传",
+        "detail": "先查 TXE。高字节在前，再等一次 TXE 后送低字节。",
+        "whyOrder": "写入过早会让前一个字节来不及送走。"
+      }
+    ],
+    "modes": {
+      "std": {
+        "label": "固件库函数（标准外设库）",
+        "summary": "用标准外设库填写结构体并调用初始化函数。分两次中断接收两个无符号字节，返回 16 位和。",
+        "overviewTips": "本路线共 6 步。打开外设时钟 → 配置 PA9 → 配置 PA10 → 约定串口帧格式 → 放行 USART1 中断 → 接收并处理数据。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_usart.h\"\n#include \"misc.h\"\n\nstatic uint8_t rx_buf[2];\nstatic uint8_t rx_cnt = 0;\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    USART_InitTypeDef usart;\n    NVIC_InitTypeDef nvic;\n\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    /* __STEP_5__ */\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    /* __STEP_6__ */\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_usart.h\"\n#include \"misc.h\"\n\nstatic uint8_t rx_buf[2];\nstatic uint8_t rx_cnt = 0;\n\nint main(void)\n{\n    GPIO_InitTypeDef gpio;\n    USART_InitTypeDef usart;\n    NVIC_InitTypeDef nvic;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum >> 8));\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n        }\n    }\n}",
+        "pitfalls": [
+          "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
+          "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
+          "结构体填完还要调用初始化函数，改局部变量不会自动改引脚。"
+        ],
+        "steps": [
+          {
+            "id": "std-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、USART1 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA、USART1 挂在 APB2 上。多个开关用按位或合在一起。",
+            "codeHint": {
+              "summary": "开启 GPIOA、USART1 的时钟。",
+              "items": [
+                {
+                  "name": "RCC_APB2PeriphClockCmd",
+                  "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
+                  "role": "打开 APB2 上的 GPIOA、USART1 时钟。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);",
+            "passExplain": "开启 GPIOA、USART1 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB2 的 USART1 时钟（bit14）",
+                "anyOf": [
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "检查 RCC_APB2PeriphClockCmd，USART1 对应 bit14，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOA|USART1)",
+                "message": "打开 APB2 上的 GPIOA、USART1 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "std-2",
+            "title": "第 2 步：配置 PA9",
+            "goal": "把 PA9 配成50 MHz 复用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA9」…",
+            "guideHint": "【思路引导】发送波形要交给串口产生。选复用推挽后，PA9 就能跟着发送器改变电平。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PA9 配成50 MHz 复用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PA9 配成50 MHz 复用推挽输出。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_9;\ngpio.GPIO_Mode = GPIO_Mode_AF_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOA, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "gpio.GPIO_Pin = GPIO_Pin_9;\ngpio.GPIO_Mode = GPIO_Mode_AF_PP;\ngpio.GPIO_Speed = GPIO_Speed_50MHz;\nGPIO_Init(GPIOA, &gpio);",
+            "passExplain": "PA9 已用50 MHz 复用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_9",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:512|0[xX]0*200)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:9|0[xX]0*9)[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_9\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_9。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_AF_PP",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_AF_PP\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_AF_PP。"
+              },
+              {
+                "label": "把 GPIO_Speed 设为 GPIO_Speed_50MHz",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Speed\\b\\s*=\\s*\\(*\\s*\\bGPIO_Speed_50MHz\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Speed 设为 GPIO_Speed_50MHz。"
+              },
+              {
+                "label": "把配置写入 GPIOA",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOA。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-3",
+            "title": "第 3 步：配置 PA10",
+            "goal": "把 PA10 配成浮空输入。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA10」…",
+            "guideHint": "【思路引导】对方的 TX 已经驱动接收线，PA10 只需听，不能抢着往外送电平。 先填引脚掩码和模式，再把结构体地址交给 GPIO_Init。",
+            "codeHint": {
+              "summary": "把 PA10 配成浮空输入。",
+              "items": [
+                {
+                  "name": "GPIO_Init",
+                  "signature": "void GPIO_Init(GPIO_TypeDef *GPIOx, GPIO_InitTypeDef *init)",
+                  "role": "把 PA10 配成浮空输入。",
+                  "usage": "gpio.GPIO_Pin = GPIO_Pin_10;\ngpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\nGPIO_Init(GPIOA, &gpio);"
+                }
+              ]
+            },
+            "referenceCode": "gpio.GPIO_Pin = GPIO_Pin_10;\ngpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\nGPIO_Init(GPIOA, &gpio);",
+            "passExplain": "PA10 已用浮空输入工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "把 GPIO_Pin 设为 GPIO_Pin_10",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Pin\\b\\s*=\\s*\\(*\\s*(?:\\(*\\s*(?:(?:1024|0[xX]0*400)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:10|0[xX]0*[Aa])[uU]?[lL]?\\b)\\s*\\)*|\\bGPIO_Pin_10\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Pin 设为 GPIO_Pin_10。"
+              },
+              {
+                "label": "把 GPIO_Mode 设为 GPIO_Mode_IN_FLOATING",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bGPIO_Mode\\b\\s*=\\s*\\(*\\s*\\bGPIO_Mode_IN_FLOATING\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 GPIO_Mode 设为 GPIO_Mode_IN_FLOATING。"
+              },
+              {
+                "label": "把配置写入 GPIOA",
+                "anyOf": [
+                  "\\bGPIO_Init\\b\\s*\\(\\s*\\bGPIOA\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，把配置写入 GPIOA。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-4",
+            "title": "第 4 步：约定串口帧格式",
+            "goal": "配置 USART1 为 115200 bps、8 位数据、无校验、1 位停止，开启接收中断。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「约定串口帧格式」…",
+            "guideHint": "【思路引导】收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。",
+            "codeHint": {
+              "summary": "配置 USART1 为 115200 bps、8 位数据、无校验、1 位停止，开启接收中断。",
+              "items": [
+                {
+                  "name": "USART_Init",
+                  "signature": "void USART_Init(USART_TypeDef *USARTx, USART_InitTypeDef *init)",
+                  "role": "约定波特率和帧格式，库函数据此计算 BRR。",
+                  "usage": "usart.USART_BaudRate = 115200;\nusart.USART_WordLength = USART_WordLength_8b;\nusart.USART_StopBits = USART_StopBits_1;\nusart.USART_Parity = USART_Parity_No;\nusart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\nusart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\nUSART_Init(USART1, &usart);"
+                },
+                {
+                  "name": "USART_Cmd",
+                  "signature": "void USART_Cmd(USART_TypeDef *USARTx, FunctionalState NewState)",
+                  "role": "打开串口总开关。",
+                  "usage": "USART_Cmd(USART1, ENABLE);"
+                },
+                {
+                  "name": "USART_ITConfig",
+                  "signature": "void USART_ITConfig(USART_TypeDef *USARTx, uint16_t USART_IT, FunctionalState NewState)",
+                  "role": "收到一个字节就提出请求。",
+                  "usage": "USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);"
+                }
+              ]
+            },
+            "referenceCode": "usart.USART_BaudRate = 115200;\nusart.USART_WordLength = USART_WordLength_8b;\nusart.USART_StopBits = USART_StopBits_1;\nusart.USART_Parity = USART_Parity_No;\nusart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\nusart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\nUSART_Init(USART1, &usart);\nUSART_Cmd(USART1, ENABLE);\nUSART_ITConfig(USART1, USART_IT_RXNE, ENABLE);",
+            "passExplain": "双方按同一帧格式工作。数据到达会置 RXNE，接下来还需内核放行。",
+            "checks": [
+              {
+                "label": "把 USART_BaudRate 设为 115200",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_BaudRate\\b\\s*=\\s*\\(*\\s*(?:115200|0[xX]0*1[Cc]200)[uU]?[lL]?\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_BaudRate 设为 115200。"
+              },
+              {
+                "label": "把 USART_WordLength 设为 USART_WordLength_8b",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_WordLength\\b\\s*=\\s*\\(*\\s*\\bUSART_WordLength_8b\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_WordLength 设为 USART_WordLength_8b。"
+              },
+              {
+                "label": "把 USART_StopBits 设为 USART_StopBits_1",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_StopBits\\b\\s*=\\s*\\(*\\s*\\bUSART_StopBits_1\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_StopBits 设为 USART_StopBits_1。"
+              },
+              {
+                "label": "把 USART_Parity 设为 USART_Parity_No",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_Parity\\b\\s*=\\s*\\(*\\s*\\bUSART_Parity_No\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_Parity 设为 USART_Parity_No。"
+              },
+              {
+                "label": "把 USART_HardwareFlowControl 设为 USART_HardwareFlowControl_None",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_HardwareFlowControl\\b\\s*=\\s*\\(*\\s*\\bUSART_HardwareFlowControl_None\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_HardwareFlowControl 设为 USART_HardwareFlowControl_None。"
+              },
+              {
+                "label": "把 USART_Mode 设为 USART_Mode_Rx | USART_Mode_Tx",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bUSART_Mode\\b\\s*=\\s*\\(*\\s*(?:\\bUSART_Mode_Rx\\b\\s*\\|\\s*\\bUSART_Mode_Tx\\b|\\bUSART_Mode_Tx\\b\\s*\\|\\s*\\bUSART_Mode_Rx\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 USART_Mode 设为 USART_Mode_Rx | USART_Mode_Tx。"
+              },
+              {
+                "label": "写入 USART1 参数",
+                "anyOf": [
+                  "\\bUSART_Init\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，写入 USART1 参数。"
+              },
+              {
+                "label": "开启串口",
+                "anyOf": [
+                  "\\bUSART_Cmd\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bENABLE\\b\\s*\\)"
+                ],
+                "failHint": "再检查一下，开启串口。"
+              },
+              {
+                "label": "允许接收非空中断",
+                "anyOf": [
+                  "\\bUSART_ITConfig\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_IT_RXNE\\b\\s*,\\s*\\bENABLE\\b\\s*\\)\\s*;"
+                ],
+                "failHint": "再检查一下，允许接收非空中断。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
+                "message": "本题轮询 TXE 发送，不开启发送空中断。"
+              }
+            ]
+          },
+          {
+            "id": "std-5",
+            "title": "第 5 步：放行 USART1 中断",
+            "goal": "在 NVIC 中使能 USART1_IRQn。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「放行 USART1 中断」…",
+            "guideHint": "【思路引导】外设提出请求后，内核还要放行 IRQ37，才能进入 USART1_IRQHandler。中断号和外设名称里的数字是两回事。",
+            "codeHint": {
+              "summary": "在 NVIC 中使能 USART1_IRQn。",
+              "items": [
+                {
+                  "name": "NVIC_PriorityGroupConfig",
+                  "signature": "void NVIC_PriorityGroupConfig(uint32_t NVIC_PriorityGroup)",
+                  "role": "分组决定几位用来抢占，几位用于同级排序。",
+                  "usage": "NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);"
+                },
+                {
+                  "name": "NVIC_Init",
+                  "signature": "void NVIC_Init(NVIC_InitTypeDef *init)",
+                  "role": "把中断号、优先级和通道开关送到内核。",
+                  "usage": "nvic.NVIC_IRQChannel = USART1_IRQn;\nnvic.NVIC_IRQChannelPreemptionPriority = 1;\nnvic.NVIC_IRQChannelSubPriority = 0;\nnvic.NVIC_IRQChannelCmd = ENABLE;\nNVIC_Init(&nvic);"
+                }
+              ]
+            },
+            "referenceCode": "NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\nnvic.NVIC_IRQChannel = USART1_IRQn;\nnvic.NVIC_IRQChannelPreemptionPriority = 1;\nnvic.NVIC_IRQChannelSubPriority = 0;\nnvic.NVIC_IRQChannelCmd = ENABLE;\nNVIC_Init(&nvic);",
+            "passExplain": "USART1 的请求现在可以送到处理器。",
+            "checks": [
+              {
+                "label": "把 NVIC_IRQChannel 设为 USART1_IRQn",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannel\\b\\s*=\\s*\\(*\\s*\\bUSART1_IRQn\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 NVIC_IRQChannel 设为 USART1_IRQn。"
+              },
+              {
+                "label": "把 NVIC_IRQChannelCmd 设为 ENABLE",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelCmd\\b\\s*=\\s*\\(*\\s*\\bENABLE\\b\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，把 NVIC_IRQChannelCmd 设为 ENABLE。"
+              },
+              {
+                "label": "调用 NVIC_Init 提交通道配置",
+                "anyOf": [
+                  "\\bNVIC_Init\\b\\s*\\(\\s*\\&\\s*[A-Za-z_]\\w*\\s*\\)"
+                ],
+                "failHint": "再检查一下，调用 NVIC_Init 提交通道配置。"
+              },
+              {
+                "label": "填写 NVIC_IRQChannelPreemptionPriority",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelPreemptionPriority\\b\\s*=\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?\\s*;"
+                ],
+                "failHint": "再检查一下，填写 NVIC_IRQChannelPreemptionPriority。"
+              },
+              {
+                "label": "填写 NVIC_IRQChannelSubPriority",
+                "anyOf": [
+                  "[A-Za-z_]\\w*\\s*\\.\\s*\\bNVIC_IRQChannelSubPriority\\b\\s*=\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?\\s*;"
+                ],
+                "failHint": "再检查一下，填写 NVIC_IRQChannelSubPriority。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "std-6",
+            "title": "第 6 步：接收并处理数据",
+            "goal": "每次存一个字节，第二个到齐后回传两字节和。",
+            "contextNote": "写在 USART1_IRQHandler() 函数内。这里是中断入口，处理完要让主程序接着跑。",
+            "placeholder": "请用 C 语言完成「接收并处理数据」…",
+            "guideHint": "【思路引导】RXNE 表示有新字节，读一次 DR 就会取走它。第一次只存，不等待下一次。最大和是 255 + 255 = 510，用 16 位才装得下。先右移 8 位取高字节，再用 0xFF 留下低字节。",
+            "codeHint": {
+              "summary": "每次存一个字节，第二个到齐后回传两字节和。",
+              "items": [
+                {
+                  "name": "USART_GetITStatus",
+                  "signature": "ITStatus USART_GetITStatus(USART_TypeDef *USARTx, uint16_t USART_IT)",
+                  "role": "有接收请求才进入处理。",
+                  "usage": "USART_GetITStatus(USART1, USART_IT_RXNE) != RESET"
+                },
+                {
+                  "name": "USART_ReceiveData",
+                  "signature": "uint16_t USART_ReceiveData(USART_TypeDef *USARTx)",
+                  "role": "读出数据，同时清掉 RXNE。",
+                  "usage": "USART_ReceiveData(USART1)"
+                },
+                {
+                  "name": "USART_GetFlagStatus",
+                  "signature": "FlagStatus USART_GetFlagStatus(USART_TypeDef *USARTx, uint16_t USART_FLAG)",
+                  "role": "TXE 置位说明可以再写一个字节。",
+                  "usage": "while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }"
+                },
+                {
+                  "name": "USART_SendData",
+                  "signature": "void USART_SendData(USART_TypeDef *USARTx, uint16_t Data)",
+                  "role": "把当前字节交给发送器。",
+                  "usage": "USART_SendData(USART1, (uint8_t)(sum >> 8));"
+                }
+              ]
+            },
+            "referenceCode": "if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n    uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n    rx_buf[rx_cnt++] = ch;\n    if (rx_cnt == 2) {\n        uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n        rx_cnt = 0;\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, (uint8_t)(sum >> 8));\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n    }\n}",
+            "passExplain": "例如收到 0xFF、0x02，和为 0x0101。收到 0xFF、0x01 时应依次发 0x01、0x00。",
+            "checks": [
+              {
+                "label": "先判断 RXNE，再读出数据",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\bUSART_GetITStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_IT_RXNE\\b\\s*\\)\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART_ReceiveData\\b\\s*\\(\\s*\\bUSART1\\b\\s*\\)\\s*;"
+                ],
+                "failHint": "再检查一下，先判断 RXNE，再读出数据。"
+              },
+              {
+                "label": "保存收到的字节并累计个数",
+                "allOf": [
+                  "[A-Za-z_]\\w*\\s*\\[\\s*(?:[A-Za-z_]\\w*\\s*\\+\\+|[A-Za-z_]\\w*)\\s*\\]\\s*=\\s*[A-Za-z_]\\w*\\s*;",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，保存收到的字节并累计个数。"
+              },
+              {
+                "label": "凑齐两个字节再求和，计数清零",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，凑齐两个字节再求和，计数清零。"
+              },
+              {
+                "label": "用 16 位变量保留两字节之和",
+                "allOf": [
+                  "\\buint16_t\\b\\s*[A-Za-z_]\\w*",
+                  "[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\s*[A-Za-z_]\\w*\\s*\\[\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\]\\s*\\+\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\s*[A-Za-z_]\\w*\\s*\\[\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*\\]\\s*;"
+                ],
+                "failHint": "再检查一下，用 16 位变量保留两字节之和。"
+              },
+              {
+                "label": "等 TXE 发高字节，再等 TXE 发低字节",
+                "anyOf": [
+                  "\\bwhile\\b\\s*\\(\\s*(?:\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)|\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART_SendData\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*[A-Za-z_]\\w*\\s*>>\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*\\s*\\)[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)|\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART_SendData\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*[A-Za-z_]\\w*\\s*\\&\\s*\\(*\\s*(?:(?:255|0[xX]0*[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*\\)"
+                ],
+                "failHint": "两次写入前分别等 TXE。先送 sum >> 8，再送 sum & 0xFF。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "while\\s*\\([^;{]*(?:RXNE|0[xX]0*20\\b)",
+                "message": "由接收中断提醒你取数据，不能在中断里等下一个字节。"
+              }
+            ]
+          }
+        ]
+      },
+      "reg": {
+        "label": "直接操作寄存器",
+        "summary": "从时钟使能位开始，按位配置寄存器。分两次中断接收两个无符号字节，返回 16 位和。",
+        "overviewTips": "本路线共 6 步。打开外设时钟 → 配置 PA9 → 配置 PA10 → 约定串口帧格式 → 放行 USART1 中断 → 接收并处理数据。",
+        "fileTemplate": "#include \"stm32f10x.h\"\n\nstatic uint8_t rx_buf[2];\nstatic uint8_t rx_cnt = 0;\n\nint main(void)\n{\n    /* __STEP_1__ */\n\n    /* __STEP_2__ */\n\n    /* __STEP_3__ */\n\n    /* __STEP_4__ */\n\n    /* __STEP_5__ */\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    /* __STEP_6__ */\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic uint8_t rx_buf[2];\nstatic uint8_t rx_cnt = 0;\n\nint main(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 14);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n\n    NVIC->ISER[1] = (1u << 5);\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum >> 8);\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum & 0xFF);\n        }\n    }\n}",
+        "pitfalls": [
+          "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
+          "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
+          "只改选中的位。普通配置字段先清后写，状态标志要按各自的清除规则操作。"
+        ],
+        "steps": [
+          {
+            "id": "reg-1",
+            "title": "第 1 步：打开外设时钟",
+            "goal": "开启 GPIOA、USART1 的时钟。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「打开外设时钟」…",
+            "guideHint": "【思路引导】没有时钟，外设就不能按程序工作。先找总线，GPIOA、USART1 挂在 APB2 上。多个开关用按位或合在一起。",
+            "codeHint": {
+              "summary": "开启 GPIOA、USART1 的时钟。",
+              "items": [
+                {
+                  "name": "RCC->APB2ENR",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN | bit14 USART1EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit2 IOPAEN | bit14 USART1EN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "打开 APB2 上的 GPIOA、USART1 时钟。",
+                  "usage": "RCC->APB2ENR |= (1u << 2) | (1u << 14);"
+                }
+              ]
+            },
+            "referenceCode": "RCC->APB2ENR |= (1u << 2) | (1u << 14);",
+            "passExplain": "开启 GPIOA、USART1 的时钟。现在配置相关引脚和寄存器才会生效。",
+            "checks": [
+              {
+                "label": "开启 APB2 的 GPIOA 时钟（bit2）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，GPIOA 对应 bit2，要保留已经打开的时钟。"
+              },
+              {
+                "label": "开启 APB2 的 USART1 时钟（bit14）",
+                "anyOf": [
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                ],
+                "failHint": "检查 RCC->APB2ENR，USART1 对应 bit14，要保留已经打开的时钟。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "APB1ENR\\s*[^;]*(?:GPIOA|USART1)",
+                "message": "打开 APB2 上的 GPIOA、USART1 时钟。"
+              }
+            ]
+          },
+          {
+            "id": "reg-2",
+            "title": "第 2 步：配置 PA9",
+            "goal": "把 PA9 配成50 MHz 复用推挽输出。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA9」…",
+            "guideHint": "【思路引导】发送波形要交给串口产生。选复用推挽后，PA9 就能跟着发送器改变电平。 每个脚占 4 位，先把旧配置擦干净，再填 1011。",
+            "codeHint": {
+              "summary": "把 PA9 配成50 MHz 复用推挽输出。",
+              "items": [
+                {
+                  "name": "GPIOA->CRH",
+                  "bitDiagram": "GPIOA->CRH\n位域  | [7:4] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 1011₂ = 0xB，写到目标位后为 0x000000B0",
+                  "bits": "[7:4] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "1011₂ = 0xB，写到目标位后为 0x000000B0",
+                  "role": "把 PA9 配成50 MHz 复用推挽输出。",
+                  "usage": "GPIOA->CRH &= ~0x000000F0u;\nGPIOA->CRH |= 0x000000B0u;"
+                }
+              ]
+            },
+            "referenceCode": "GPIOA->CRH &= ~0x000000F0u;\nGPIOA->CRH |= 0x000000B0u;",
+            "passExplain": "PA9 已用50 MHz 复用推挽输出工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "只清 GPIOA->CRH 的 [7:4]",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:240|0[xX]0*[Ff]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967055|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff]0[Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:240|0[xX]0*[Ff]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967055|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff]0[Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:176|0[xX]0*[Bb]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:11|0[xX]0*[Bb])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，只清 GPIOA->CRH 的 [7:4]。"
+              },
+              {
+                "label": "清完再写入 0xB0",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:240|0[xX]0*[Ff]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967055|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff]0[Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*;[\\s\\S]*?\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\|=\\s*(?:\\(*\\s*(?:(?:176|0[xX]0*[Bb]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:11|0[xX]0*[Bb])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:240|0[xX]0*[Ff]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294967055|0[xX]0*[Ff][Ff][Ff][Ff][Ff][Ff]0[Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:176|0[xX]0*[Bb]0)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:11|0[xX]0*[Bb])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:4|0[xX]0*4)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，清完再写入 0xB0。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*0[xX]",
+                "message": "整字覆盖 GPIOA->CRH 会改到别的脚。用掩码只清 [7:4]。"
+              }
+            ]
+          },
+          {
+            "id": "reg-3",
+            "title": "第 3 步：配置 PA10",
+            "goal": "把 PA10 配成浮空输入。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「配置 PA10」…",
+            "guideHint": "【思路引导】对方的 TX 已经驱动接收线，PA10 只需听，不能抢着往外送电平。 每个脚占 4 位，先把旧配置擦干净，再填 0100。",
+            "codeHint": {
+              "summary": "把 PA10 配成浮空输入。",
+              "items": [
+                {
+                  "name": "GPIOA->CRH",
+                  "bitDiagram": "GPIOA->CRH\n位域  | [11:8] 每脚 4 位，CNF[1:0] | MODE[1:0]\n------+----------------------------\n写法  | 0100₂ = 0x4，写到目标位后为 0x00000400",
+                  "bits": "[11:8] 每脚 4 位，CNF[1:0] | MODE[1:0]",
+                  "value": "0100₂ = 0x4，写到目标位后为 0x00000400",
+                  "role": "把 PA10 配成浮空输入。",
+                  "usage": "GPIOA->CRH &= ~0x00000F00u;\nGPIOA->CRH |= 0x00000400u;"
+                }
+              ]
+            },
+            "referenceCode": "GPIOA->CRH &= ~0x00000F00u;\nGPIOA->CRH |= 0x00000400u;",
+            "passExplain": "PA10 已用浮空输入工作。其他引脚的配置无需改变。",
+            "checks": [
+              {
+                "label": "只清 GPIOA->CRH 的 [11:8]",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:3840|0[xX]0*[Ff]00)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294963455|0[xX]0*[Ff][Ff][Ff][Ff][Ff]0[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:3840|0[xX]0*[Ff]00)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294963455|0[xX]0*[Ff][Ff][Ff][Ff][Ff]0[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:1024|0[xX]0*400)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:10|0[xX]0*[Aa])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，只清 GPIOA->CRH 的 [11:8]。"
+              },
+              {
+                "label": "清完再写入 0x400",
+                "anyOf": [
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&=\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:3840|0[xX]0*[Ff]00)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294963455|0[xX]0*[Ff][Ff][Ff][Ff][Ff]0[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*;[\\s\\S]*?\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\|=\\s*(?:\\(*\\s*(?:(?:1024|0[xX]0*400)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:10|0[xX]0*[Aa])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)\\s*;",
+                  "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*\\(\\s*\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*\\&\\s*(?:\\~\\s*(?:\\(*\\s*(?:(?:3840|0[xX]0*[Ff]00)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:15|0[xX]0*[Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)|\\(*\\s*(?:(?:4294963455|0[xX]0*[Ff][Ff][Ff][Ff][Ff]0[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)\\s*\\|\\s*(?:\\(*\\s*(?:(?:1024|0[xX]0*400)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:10|0[xX]0*[Aa])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*\\s*<<\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*)\\s*;"
+                ],
+                "failHint": "再检查一下，清完再写入 0x400。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*0[xX]",
+                "message": "整字覆盖 GPIOA->CRH 会改到别的脚。用掩码只清 [11:8]。"
+              }
+            ]
+          },
+          {
+            "id": "reg-4",
+            "title": "第 4 步：约定串口帧格式",
+            "goal": "配置 USART1 为 115200 bps、8 位数据、无校验、1 位停止，开启接收中断。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「约定串口帧格式」…",
+            "guideHint": "【思路引导】收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。",
+            "codeHint": {
+              "summary": "配置 USART1 为 115200 bps、8 位数据、无校验、1 位停止，开启接收中断。",
+              "items": [
+                {
+                  "name": "USART1->BRR",
+                  "bitDiagram": "USART1->BRR\n位域  | [15:4] 整数 | [3:0] 小数\n------+----------------------------\n写法  | 0x27 | 0x1",
+                  "bits": "[15:4] 整数 | [3:0] 小数",
+                  "value": "0x27 | 0x1",
+                  "role": "72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271",
+                  "usage": "USART1->BRR = 0x0271;"
+                },
+                {
+                  "name": "USART1->CR1",
+                  "bitDiagram": "USART1->CR1\n位域  | 13 UE | 5 RXNEIE | 3 TE | 2 RE\n------+----------------------------\n写法  | 各写 1，合计 0x202C",
+                  "bits": "13 UE | 5 RXNEIE | 3 TE | 2 RE",
+                  "value": "各写 1，合计 0x202C",
+                  "role": "UE 总开关，TE 发，RE 收。RXNEIE 允许收数中断。",
+                  "usage": "USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;"
+                }
+              ]
+            },
+            "referenceCode": "/* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\nUSART1->BRR = 0x0271;\nUSART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;",
+            "passExplain": "双方按同一帧格式工作。数据到达会置 RXNE，接下来还需内核放行。",
+            "checks": [
+              {
+                "label": "将 BRR 设为 0x271",
+                "anyOf": [
+                  "\\bUSART1\\b\\s*\\->\\s*\\bBRR\\b\\s*=\\s*\\(*\\s*(?:(?:625|0[xX]0*271)[uU]?[lL]?\\b)\\s*\\)*\\s*;"
+                ],
+                "failHint": "再检查一下，将 BRR 设为 0x271。"
+              },
+              {
+                "label": "开启 UE",
+                "anyOf": [
+                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:8192|0[xX]0*2000)[uU]?[lL]?\\b|\\bUSART_CR1_UE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:13|0[xX]0*[Dd])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                ],
+                "failHint": "再检查一下，开启 UE。"
+              },
+              {
+                "label": "开启 RXNEIE",
+                "anyOf": [
+                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|\\bUSART_CR1_RXNEIE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                ],
+                "failHint": "再检查一下，开启 RXNEIE。"
+              },
+              {
+                "label": "开启 TE",
+                "anyOf": [
+                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|\\bUSART_CR1_TE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                ],
+                "failHint": "再检查一下，开启 TE。"
+              },
+              {
+                "label": "开启 RE",
+                "anyOf": [
+                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bUSART_CR1_RE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                ],
+                "failHint": "再检查一下，开启 RE。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
+                "message": "本题轮询 TXE 发送，不开启发送空中断。"
+              }
+            ]
+          },
+          {
+            "id": "reg-5",
+            "title": "第 5 步：放行 USART1 中断",
+            "goal": "在 NVIC 中使能 USART1_IRQn。",
+            "contextNote": "写在 main() 函数内。本段在进入主循环前执行一次。",
+            "placeholder": "请用 C 语言完成「放行 USART1 中断」…",
+            "guideHint": "【思路引导】外设提出请求后，内核还要放行 IRQ37，才能进入 USART1_IRQHandler。中断号和外设名称里的数字是两回事。",
+            "codeHint": {
+              "summary": "在 NVIC 中使能 USART1_IRQn。",
+              "items": [
+                {
+                  "name": "NVIC->ISER[1]",
+                  "bitDiagram": "NVIC->ISER[1]\n位域  | bit5 → IRQ37\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
+                  "bits": "bit5 → IRQ37",
+                  "value": "写 1 使能，写 0 对其他通道无影响",
+                  "role": "每组装 32 个通道，37 除以 32 余 5。也可写 NVIC_EnableIRQ(USART1_IRQn);",
+                  "usage": "NVIC->ISER[1] = (1u << 5);"
+                }
+              ]
+            },
+            "referenceCode": "NVIC->ISER[1] = (1u << 5);",
+            "passExplain": "USART1 的请求现在可以送到处理器。",
+            "checks": [
+              {
+                "label": "放行 USART1_IRQn（IRQ37）",
+                "anyOf": [
+                  "\\bNVIC\\b\\s*\\->\\s*\\bISER\\b\\s*\\[\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*\\]\\s*=\\s*\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bNVIC\\b\\s*\\->\\s*\\bISER\\b\\s*\\[\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*\\]\\s*\\|=\\s*\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*\\s*;",
+                  "\\bNVIC_EnableIRQ\\b\\s*\\(\\s*\\bUSART1_IRQn\\b\\s*\\)"
+                ],
+                "failHint": "再检查一下，放行 USART1_IRQn（IRQ37）。"
+              }
+            ],
+            "forbid": []
+          },
+          {
+            "id": "reg-6",
+            "title": "第 6 步：接收并处理数据",
+            "goal": "每次存一个字节，第二个到齐后回传两字节和。",
+            "contextNote": "写在 USART1_IRQHandler() 函数内。这里是中断入口，处理完要让主程序接着跑。",
+            "placeholder": "请用 C 语言完成「接收并处理数据」…",
+            "guideHint": "【思路引导】RXNE 表示有新字节，读一次 DR 就会取走它。第一次只存，不等待下一次。最大和是 255 + 255 = 510，用 16 位才装得下。先右移 8 位取高字节，再用 0xFF 留下低字节。",
+            "codeHint": {
+              "summary": "每次存一个字节，第二个到齐后回传两字节和。",
+              "items": [
+                {
+                  "name": "USART1->SR",
+                  "bitDiagram": "USART1->SR\n位域  | bit5 RXNE\n------+----------------------------\n写法  | 1 收到数据",
+                  "bits": "bit5 RXNE",
+                  "value": "1 收到数据",
+                  "role": "只在接收寄存器非空时读取。",
+                  "usage": "USART1->SR & 0x0020u"
+                },
+                {
+                  "name": "USART1->DR",
+                  "bitDiagram": "USART1->DR\n位域  | [7:0]\n------+----------------------------\n写法  | 读 1 字节",
+                  "bits": "[7:0]",
+                  "value": "读 1 字节",
+                  "role": "先读 SR 再读 DR，取走数据并清 RXNE。",
+                  "usage": "ch = (uint8_t)USART1->DR;"
+                },
+                {
+                  "name": "USART1->SR",
+                  "bitDiagram": "USART1->SR\n位域  | bit7 TXE\n------+----------------------------\n写法  | 0 继续等，1 可写",
+                  "bits": "bit7 TXE",
+                  "value": "0 继续等，1 可写",
+                  "role": "发送数据寄存器空了再填。",
+                  "usage": "while ((USART1->SR & 0x0080u) == 0) { }"
+                },
+                {
+                  "name": "USART1->DR",
+                  "bitDiagram": "USART1->DR\n位域  | [7:0]\n------+----------------------------\n写法  | 写 1 字节",
+                  "bits": "[7:0]",
+                  "value": "写 1 字节",
+                  "role": "写入后由 PA9 发出。",
+                  "usage": "USART1->DR = (uint8_t)(sum >> 8);"
+                }
+              ]
+            },
+            "referenceCode": "if (USART1->SR & 0x0020u) {\n    uint8_t ch = (uint8_t)USART1->DR;\n    rx_buf[rx_cnt++] = ch;\n    if (rx_cnt == 2) {\n        uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n        rx_cnt = 0;\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = (uint8_t)(sum >> 8);\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = (uint8_t)(sum & 0xFF);\n    }\n}",
+            "passExplain": "例如收到 0xFF、0x02，和为 0x0101。收到 0xFF、0x01 时应依次发 0x01、0x00。",
+            "checks": [
+              {
+                "label": "先判断 RXNE，再读出数据",
+                "anyOf": [
+                  "\\bif\\b\\s*\\(\\s*\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|\\bUSART_SR_RXNE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*;"
+                ],
+                "failHint": "再检查一下，先判断 RXNE，再读出数据。"
+              },
+              {
+                "label": "保存收到的字节并累计个数",
+                "allOf": [
+                  "[A-Za-z_]\\w*\\s*\\[\\s*(?:[A-Za-z_]\\w*\\s*\\+\\+|[A-Za-z_]\\w*)\\s*\\]\\s*=\\s*[A-Za-z_]\\w*\\s*;",
+                  "(?:[A-Za-z_]\\w*\\s*\\+\\+|\\+\\+\\s*[A-Za-z_]\\w*|[A-Za-z_]\\w*\\s*\\+=\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)"
+                ],
+                "failHint": "再检查一下，保存收到的字节并累计个数。"
+              },
+              {
+                "label": "凑齐两个字节再求和，计数清零",
+                "anyOf": [
+                  "(?:[A-Za-z_]\\w*\\s*==\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b|[A-Za-z_]\\w*\\s*>=\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                ],
+                "failHint": "再检查一下，凑齐两个字节再求和，计数清零。"
+              },
+              {
+                "label": "用 16 位变量保留两字节之和",
+                "allOf": [
+                  "\\buint16_t\\b\\s*[A-Za-z_]\\w*",
+                  "[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\s*[A-Za-z_]\\w*\\s*\\[\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\]\\s*\\+\\s*(?:\\(\\s*uint16_t\\s*\\)\\s*)?\\s*[A-Za-z_]\\w*\\s*\\[\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*\\]\\s*;"
+                ],
+                "failHint": "再检查一下，用 16 位变量保留两字节之和。"
+              },
+              {
+                "label": "等 TXE 发高字节，再等 TXE 发低字节",
+                "anyOf": [
+                  "\\bwhile\\b\\s*\\(\\s*(?:\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*|\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*[A-Za-z_]\\w*\\s*>>\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)*\\s*;[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*|\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*[A-Za-z_]\\w*\\s*\\&\\s*\\(*\\s*(?:(?:255|0[xX]0*[Ff][Ff])[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*;"
+                ],
+                "failHint": "两次写入前分别等 TXE。先送 sum >> 8，再送 sum & 0xFF。"
+              }
+            ],
+            "forbid": [
+              {
+                "pattern": "while\\s*\\([^;{]*(?:RXNE|0[xX]0*20\\b)",
+                "message": "由接收中断提醒你取数据，不能在中断里等下一个字节。"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

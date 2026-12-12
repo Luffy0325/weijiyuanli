@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate STM32 quiz bank Markdown files (Set 1 & Set 2), support delete/restore sync, and build stm32_quiz.html + summaries."""
+"""Validate STM32 choice and coding exercises, build the quiz and persist progress."""
 
 from __future__ import annotations
 
@@ -18,10 +18,12 @@ REVIEW_DIR = REPO_ROOT / "notes" / "review"
 
 BANK_DIR = QUIZ_DIR / "bank"
 BANK_BASIC_DIR = QUIZ_DIR / "bank_basic"
+CODE_BANK_DIR = QUIZ_DIR / "code_bank"
 TEMPLATE_PATH = QUIZ_DIR / "template.html"
 OUT_HTML = QUIZ_DIR / "stm32_quiz.html"
 OUT_SUMMARY = QUIZ_DIR / "题库总表.md"
 OUT_SUMMARY_BASIC = QUIZ_DIR / "题库总表_基础套.md"
+OUT_SUMMARY_CODE = QUIZ_DIR / "题库总表_代码题.md"
 TRASH_PATH = QUIZ_DIR / ".deleted_trash.json"
 PROGRESS_PATH = QUIZ_DIR / "quiz_progress.json"
 PROGRESS_BAK_PATH = QUIZ_DIR / "quiz_progress.bak.json"
@@ -62,6 +64,9 @@ QUIZ_SETS = [
 ]
 SET_BY_ID = {s["id"]: s for s in QUIZ_SETS}
 SET_BY_PREFIX = {s["id_prefix"]: s for s in QUIZ_SETS}
+PROGRESS_IDS = set(SET_BY_ID) | {"code"}
+CODE_ID = re.compile(r"CODE-[0-9]{2}")
+CODE_MODES = ("std", "reg")
 
 ALLOWED_TAGS = {"概念", "原填空", "计算", "代码", "易错"}
 
@@ -462,7 +467,10 @@ def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[d
             ]
         )
 
-    atomic_write_text(set_cfg["summary_path"], "\n".join(lines))
+    path = set_cfg["summary_path"]
+    content = "\n".join(lines)
+    if not path.exists() or path.read_text(encoding="utf-8") != content:
+        path.write_text(content, encoding="utf-8")
 
 
 def get_set_stats() -> list[dict]:
@@ -485,6 +493,156 @@ def get_set_stats() -> list[dict]:
                 total += len(qs)
         stats.append({"id": set_cfg["id"], "name": set_cfg["name"], "total": total})
     return stats
+
+
+_C_TOKEN = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
+_NUMBER = r"(0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*"
+_CONST_EXPR = re.compile(rf"(?<![\w.]){_NUMBER}\s*(<<|-)\s*{_NUMBER}(?![\w.])")
+
+
+def normalize_c_code_candidates(code: str) -> list[str]:
+    """Keep the original spelling and a second spelling with simple integer expressions folded."""
+    def fold(m):
+        left, op, right = m.groups()
+        a, b = (int(v, 16 if v.lower().startswith("0x") else 10) for v in (left, right))
+        if op == "<<":
+            return str(a << b) if b < 32 else m.group()
+        return str(a - b)
+
+    clean = _C_TOKEN.sub(lambda m: " " if m[0].startswith("/") else m[0], code)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    folded = _CONST_EXPR.sub(fold, clean)
+    return [clean] if folded == clean else [clean, folded]
+
+
+def _require_text(obj, names):
+    if not isinstance(obj, dict):
+        raise ValueError("应为对象")
+    for key in names.split():
+        if not isinstance(obj.get(key), str) or not obj[key].strip():
+            raise ValueError(f"{key} 必须为非空字符串")
+
+
+def _array(obj, key, minimum=1, strings=False):
+    items = obj.get(key)
+    if not isinstance(items, list) or len(items) < minimum:
+        raise ValueError(f"{key} 必须是至少含 {minimum} 项的数组")
+    if strings and not all(isinstance(v, str) and v.strip() for v in items):
+        raise ValueError(f"{key} 必须包含非空字符串")
+    return items
+
+
+def _check_code_step(step, mode):
+    _require_text(step, "id title goal contextNote placeholder guideHint referenceCode passExplain")
+    hint = step.get("codeHint")
+    _require_text(hint, "summary")
+    for item in _array(hint, "items"):
+        _require_text(item, "name role usage " + ("signature" if mode == "std" else "bitDiagram bits value"))
+
+    candidates = normalize_c_code_candidates(step["referenceCode"])
+
+    def matches(pattern):
+        regex = re.compile(pattern, re.ASCII)
+        return any(regex.search(code) for code in candidates)
+
+    for check in _array(step, "checks"):
+        _require_text(check, "label failHint")
+        if not ("anyOf" in check or "allOf" in check):
+            raise ValueError("checks 缺少 anyOf / allOf")
+        for key, test in (("anyOf", any), ("allOf", all)):
+            if key in check:
+                hits = [matches(p) for p in _array(check, key, strings=True)]
+                if not test(hits):
+                    raise ValueError(f"referenceCode 未通过 {key}「{check['label']}」")
+    for rule in _array(step, "forbid", 0):
+        _require_text(rule, "pattern message")
+        if matches(rule["pattern"]):
+            raise ValueError(f"referenceCode 触发禁用规则「{rule['message']}」")
+
+
+def _validate_code_question(q, check_source):
+    _require_text(q, "id title category categoryLabel chapter chapterName difficulty source summary problem flowPrompt flowHint")
+    if not CODE_ID.fullmatch(q["id"]):
+        raise ValueError("题号应为 CODE-xx")
+    if q["chapter"] not in SPEC_BY_CODE:
+        raise ValueError("章节号不在考纲内")
+    if q["category"] not in ("homework", "textbook", "mock_exams"):
+        raise ValueError("未知代码题分类")
+    if check_source:
+        errors = validate_source_citation(q["source"])
+        if errors:
+            raise ValueError("；".join(errors))
+    content = json.dumps(q, ensure_ascii=False)
+    if ASM_FENCE_RE.search(content) or re.search(r"(?<![a-zA-Z])(?:SPI|I2C|ADC|DAC|DMA|FSMC|PWM)|输入捕获", content):
+        raise ValueError("含考纲外内容")
+    for label, pattern in FORBIDDEN_OUT_OF_SCOPE_PATTERNS:
+        if pattern.search(content):
+            raise ValueError(f"含考纲外内容 {label}")
+    _array(q, "hardwareNotes", strings=True)
+    seen = set()
+    for flow in _array(q, "flowSteps", 3):
+        _require_text(flow, "id title detail whyOrder")
+        if flow["id"] in seen:
+            raise ValueError("flowSteps 编号重复")
+        seen.add(flow["id"])
+    if not isinstance(q.get("modes"), dict) or set(q["modes"]) != set(CODE_MODES):
+        raise ValueError("modes 必须包含 std 和 reg 两条路线")
+    for mode, route in q["modes"].items():
+        _require_text(route, "label summary overviewTips fileTemplate fullReferenceCode")
+        _array(route, "pitfalls", strings=True)
+        steps = _array(route, "steps")
+        template = route["fileTemplate"]
+        markers = [f"/* __STEP_{i}__ */" for i in range(1, len(steps) + 1)]
+        if re.findall(r"/\* __STEP_[0-9]+__ \*/", template) != markers or template.count("__STEP_") != len(steps):
+            raise ValueError(f"{mode} 占位符必须和 steps 一一对应")
+        for i, (marker, step) in enumerate(zip(markers, steps), 1):
+            try:
+                _check_code_step(step, mode)
+                if step["id"] != f"{mode}-{i}":
+                    raise ValueError("步骤 ID 与路线或序号不符")
+            except (ValueError, re.error, OverflowError) as exc:
+                raise ValueError(f"{mode}-{i} {exc}") from exc
+            template = template.replace(marker, step["referenceCode"])
+        if template.split() != route["fullReferenceCode"].split():
+            raise ValueError(f"{mode} 模板填入参考答案后与 fullReferenceCode 不一致")
+
+
+def load_code_bank(paths=None, check_source=True):
+    files = sorted(CODE_BANK_DIR.glob("*.json") if paths is None else paths)
+    if not files:
+        return [], ["code_bank 缺少 JSON 题库"]
+    bank, errors, seen = [], [], set()
+    for path in files:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(data, list) or not data:
+                raise ValueError("顶层必须是非空题目数组")
+        except (OSError, ValueError) as exc:
+            errors.append(f"{path.name}: {exc}")
+            continue
+        questions = []
+        for i, q in enumerate(data, 1):
+            try:
+                _validate_code_question(q, check_source)
+                if q["id"] in seen:
+                    raise ValueError("题号重复")
+                seen.add(q["id"])
+                questions.append(q)
+            except ValueError as exc:
+                qid = q.get("id", i) if isinstance(q, dict) else i
+                errors.append(f"{path.name} ({qid}): {exc}")
+        bank.extend(sorted(questions, key=lambda item: item["id"]))
+    return bank, errors
+
+
+def write_code_summary(bank):
+    lines = ["# STM32 代码编写题库总表", "", f"共 {len(bank)} 题。步骤数按固件库 / 寄存器顺序列出。", "",
+             "| 题号 | 来源 | 章节 | 难度 | 题目 | 步骤数 | 讲义定位 |", "|---|---|---|---|---|---|---|"]
+    for q in bank:
+        counts = " / ".join(str(len(q["modes"][m]["steps"])) for m in CODE_MODES)
+        lines.append(f"| {q['id']} | {q['categoryLabel']} | {q['chapterName']} | {q['difficulty']} | "
+                     f"{q['title']} | {counts} | {q['source']} |")
+    OUT_SUMMARY_CODE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> int:
@@ -528,6 +686,8 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
 
         built_sets.append((set_cfg, chapters_meta, set_questions))
 
+    code_bank, code_errors = load_code_bank(check_source=check_source)
+    all_errors.extend(code_errors)
     if all_errors:
         print(f"[FAILED] 共发现 {len(all_errors)} 处错误：", file=sys.stderr)
         for err in all_errors:
@@ -547,8 +707,9 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
     ]
 
     payload = {
-        "meta": {"version": 3, "defaultSet": "set1", "total": total_all},
+        "meta": {"version": 3, "defaultSet": "set1", "total": total_all, "codeTotal": len(code_bank)},
         "sets": sets_payload,
+        "codeBank": code_bank,
     }
     json_str = json.dumps(payload, ensure_ascii=False).replace("</script>", "<\\/script>")
 
@@ -557,13 +718,15 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
         print(f"[ERROR] 模板缺少占位符 {PLACEHOLDER}", file=sys.stderr)
         return 1
 
-    atomic_write_text(OUT_HTML, template.replace(PLACEHOLDER, json_str, 1))
+    OUT_HTML.write_text(template.replace(PLACEHOLDER, json_str, 1), encoding="utf-8")
     summary_names: list[str] = []
     for cfg, ch_meta, qs in built_sets:
         write_summary_md(cfg, ch_meta, qs)
         summary_names.append(f"{cfg['summary_path'].name}({len(qs)}题)")
 
-    print(f"[OK] 校验通过！共 {total_all} 题 -> 已生成 {OUT_HTML.name} 与 {' / '.join(summary_names)}")
+    write_code_summary(code_bank)
+    summary_names.append(f"{OUT_SUMMARY_CODE.name}({len(code_bank)}题)")
+    print(f"[OK] 校验通过！共 {total_all} 道选择题、{len(code_bank)} 道代码题 -> 已生成 {OUT_HTML.name} 与 {' / '.join(summary_names)}")
     return 0
 
 
@@ -788,11 +951,73 @@ def _normalize_set_progress(raw: dict | None) -> dict:
     }
 
 
+def _normalize_code_progress(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("codeProgress 必须为对象")
+    progress = {}
+    for qid, record in raw.items():
+        if not isinstance(qid, str) or not CODE_ID.fullmatch(qid) or not isinstance(record, dict):
+            raise ValueError("代码题进度需要 CODE-xx 题号和对象记录")
+        passed = record.get("flowPassed", False)
+        last = record.get("lastMode", "")
+        modes = record.get("modes", {})
+        if not isinstance(passed, bool) or last not in ("", *CODE_MODES):
+            raise ValueError(f"{qid} flowPassed 或 lastMode 无效")
+        if not isinstance(modes, dict) or modes.keys() - set(CODE_MODES):
+            raise ValueError(f"{qid} modes 仅支持 std、reg")
+        clean = {}
+        for name in CODE_MODES:
+            m = modes.get(name, {})
+            if not isinstance(m, dict):
+                raise ValueError(f"{qid} {name} 必须为对象")
+            completed = m.get("completedStepIds", [])
+            drafts = m.get("drafts", {})
+            finished = m.get("finished", False)
+            updated = m.get("updatedAt", 0)
+            if not isinstance(completed, list) or not isinstance(drafts, dict) or not isinstance(finished, bool):
+                raise ValueError(f"{qid} {name} completedStepIds、drafts 或 finished 类型错误")
+            if not all(isinstance(k, str) and re.fullmatch(rf"{name}-[1-9][0-9]*", k) for k in [*completed, *drafts]):
+                raise ValueError(f"{qid} {name} 步骤编号无效")
+            if not all(isinstance(v, str) for v in drafts.values()):
+                raise ValueError(f"{qid} {name} 草稿必须为字符串")
+            if type(updated) is not int or not 0 <= updated <= 2**53 - 1:
+                raise ValueError(f"{qid} {name} updatedAt 必须为非负安全整数")
+            clean[name] = {"completedStepIds": list(dict.fromkeys(completed)), "drafts": drafts.copy(),
+                           "finished": finished, "updatedAt": updated}
+        progress[qid] = {"flowPassed": passed, "lastMode": last, "modes": clean}
+    return progress
+
+
+def _merge_code_progress(old, new):
+    """Merge into the freshly normalized incoming records, keeping newer drafts per mode."""
+    merged = dict(old)
+    for qid, item in new.items():
+        if qid not in old:
+            merged[qid] = item
+            continue
+        prev = old[qid]
+        item["flowPassed"] |= prev["flowPassed"]
+        if not item["lastMode"] or max(m["updatedAt"] for m in prev["modes"].values()) > max(
+            m["updatedAt"] for m in item["modes"].values()
+        ):
+            item["lastMode"] = prev["lastMode"] or item["lastMode"]
+        for name, mode in item["modes"].items():
+            before = prev["modes"][name]
+            mode["completedStepIds"] = list(dict.fromkeys(before["completedStepIds"] + mode["completedStepIds"]))
+            mode["finished"] |= before["finished"]
+            older, newer = sorted((before, mode), key=lambda m: m["updatedAt"])
+            mode["drafts"] = {**older["drafts"], **newer["drafts"]}
+            mode["updatedAt"] = newer["updatedAt"]
+        merged[qid] = item
+    return merged
+
+
 def normalize_progress_state(raw: dict | None) -> dict:
     """Normalize v1/v2 flat progress or v3 per-set progress into canonical v3 shape."""
     base = {
         "activeSet": "set1",
         "hideBlankOptions": False,
+        "codeProgress": {},
         "sets": {sid: _empty_set_progress() for sid in SET_BY_ID},
     }
     if not isinstance(raw, dict):
@@ -804,7 +1029,8 @@ def normalize_progress_state(raw: dict | None) -> dict:
 
     base["hideBlankOptions"] = bool(state.get("hideBlankOptions", False))
     active = state.get("activeSet")
-    if isinstance(active, str) and active in SET_BY_ID:
+    base["codeProgress"] = _normalize_code_progress(state.get("codeProgress", {}))
+    if isinstance(active, str) and active in PROGRESS_IDS:
         base["activeSet"] = active
 
     raw_sets = state.get("sets")
@@ -876,6 +1102,10 @@ def _merge_set_progress(a_raw: dict, b_raw: dict) -> dict:
         else:
             merged["byFp"][fp] = dict(fa or fb)
 
+    for raw in (b_raw, a_raw):
+        if raw and "session" in raw:
+            merged["session"] = raw["session"]
+            break
     return merged
 
 
@@ -888,19 +1118,34 @@ def merge_progress_states(primary_raw: dict, secondary_raw: dict) -> dict:
         for sid in all_sids
     }
     return {
-        "activeSet": b.get("activeSet") if b.get("activeSet") in SET_BY_ID else a.get("activeSet", "set1"),
+        "activeSet": b["activeSet"],
         "hideBlankOptions": bool(a.get("hideBlankOptions") or b.get("hideBlankOptions")),
         "sets": merged_sets,
+        "codeProgress": _merge_code_progress(a["codeProgress"], b["codeProgress"]),
     }
+
+
+def _has_code_shrink(existing, incoming):
+    # Compare individual milestones so progress on a different exercise cannot mask a loss.
+    for qid, old in existing.get("codeProgress", {}).items():
+        new = incoming.get("codeProgress", {}).get(qid, {})
+        if old.get("flowPassed") and not new.get("flowPassed"):
+            return True
+        for name, before in old.get("modes", {}).items():
+            after = new.get("modes", {}).get(name, {})
+            if before.get("finished") and not after.get("finished"):
+                return True
+            if set(before.get("completedStepIds", [])) - set(after.get("completedStepIds", [])):
+                return True
+    return False
 
 
 def _has_set_shrink(existing: dict, incoming: dict) -> bool:
     for sid, sdata in existing.get("sets", {}).items():
-        old_att = len(sdata.get("attempted", {}))
-        new_att = len(incoming.get("sets", {}).get(sid, {}).get("attempted", {}))
-        if new_att < old_att:
+        new_att = incoming.get("sets", {}).get(sid, {}).get("attempted", {})
+        if sdata.get("attempted", {}).keys() - new_att.keys():
             return True
-    return False
+    return _has_code_shrink(existing, incoming)
 
 
 def load_progress_file() -> dict | None:
@@ -935,8 +1180,11 @@ def save_progress_file(state: dict, allow_shrink: bool = False) -> dict:
                 existing = None
 
         final_state = incoming
-        if existing is not None and not allow_shrink and _has_set_shrink(existing, incoming):
-            final_state = merge_progress_states(existing, incoming)
+        if existing is not None and not allow_shrink:
+            if _has_set_shrink(existing, incoming):
+                final_state = merge_progress_states(existing, incoming)
+            else:
+                final_state["codeProgress"] = _merge_code_progress(existing["codeProgress"], incoming["codeProgress"])
 
         if PROGRESS_PATH.exists():
             try:
@@ -956,8 +1204,15 @@ def save_progress_file(state: dict, allow_shrink: bool = False) -> dict:
 def check_files(paths: list[str], check_source: bool = True) -> int:
     all_errors: list[str] = []
     total_q = 0
+    code_paths = []
+    if not paths:
+        paths = [str(cfg["dir"] / fname) for cfg in QUIZ_SETS for _, fname, _ in CHAPTER_SPECS]
+        code_paths = None
     for raw in paths:
         p = Path(raw).resolve()
+        if p.suffix.lower() == ".json":
+            code_paths.append(p)
+            continue
         spec = SPEC_BY_FILE.get(p.name)
         exp_code, _ = spec if spec else (None, None)
         id_prefix = "B" if "bank_basic" in p.parts else "CH"
@@ -972,6 +1227,14 @@ def check_files(paths: list[str], check_source: bool = True) -> int:
         if not errs:
             print(f"[OK] {p.parent.name}/{p.name}: {len(qs)} 题校验通过")
 
+    if code_paths is None or code_paths:
+        bank, errs = load_code_bank(code_paths, check_source)
+        all_errors.extend(errs)
+        total_q += len(bank)
+        if not errs:
+            count = sum(len(m["steps"]) for q in bank for m in q["modes"].values())
+            print(f"[OK] code_bank: {len(bank)} 题，{count} 步参考代码全部通过")
+
     if all_errors:
         print(f"[FAILED] 校验发现 {len(all_errors)} 处错误：", file=sys.stderr)
         for err in all_errors:
@@ -983,14 +1246,13 @@ def check_files(paths: list[str], check_source: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate quiz bank .md files and compile stm32_quiz.html")
-    parser.add_argument("--check", nargs="*", metavar="FILE", help="Validate both banks or the specified chapter files")
+    parser = argparse.ArgumentParser(description="Validate quiz banks and compile stm32_quiz.html")
+    parser.add_argument("--check", nargs="*", metavar="FILE", help="Validate all banks or specified .md / .json files")
     parser.add_argument("--skip-source-check", action="store_true", help="Skip strict notes/review/ heading verification")
     args = parser.parse_args()
     check_source = not args.skip_source_check
     if args.check is not None:
-        paths = args.check or [str(cfg["dir"] / fname) for cfg in QUIZ_SETS for _, fname, _ in CHAPTER_SPECS]
-        return check_files(paths, check_source=check_source)
+        return check_files(args.check, check_source=check_source)
     return build_all(check_source=check_source)
 
 

@@ -6,24 +6,26 @@
   <title>STM32 微机原理交互刷题系统</title>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --surface-soft: #f8fafc;
-      --text: #1e293b;
-      --text-muted: #64748b;
-      --border: #e2e8f0;
-      --primary: #2563eb;
-      --primary-soft: #eff6ff;
-      --primary-hover: #1d4ed8;
-      --success: #16a34a;
-      --success-bg: #f0fdf4;
-      --success-border: #86efac;
-      --danger: #dc2626;
-      --danger-bg: #fef2f2;
-      --danger-border: #fca5a5;
-      --warn: #d97706;
-      --warn-bg: #fffbeb;
-      --code-bg: #0f172a;
+      --bg: #f5f4ef;
+      --surface: #fffefa;
+      --surface-soft: #f7f8f5;
+      --text: #233733;
+      --text-muted: #586964;
+      --border: #dfe4dc;
+      --primary: #14695e;
+      --primary-soft: #e5f3ec;
+      --primary-hover: #0c5249;
+      --success: #187244;
+      --success-bg: #edf9ef;
+      --success-border: #96d3ab;
+      --danger: #b63532;
+      --danger-bg: #fff2ee;
+      --danger-border: #eaa39b;
+      --warn: #935312;
+      --warn-bg: #fff5df;
+      --blue: #275cae;
+      --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+      --code-bg: #172930;
       --code-fg: #e2e8f0;
       --radius: 12px;
       --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
@@ -40,73 +42,69 @@
     }
 
     .app {
-      max-width: 920px;
+      max-width: 1320px;
       margin: 0 auto;
-      padding: 18px 16px 48px;
-    }
-
-    /* Header */
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .topbar-head {
-      width: 100%;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-    }
-
-    .brand {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .brand h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .brand .subtitle {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-
-    .top-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .set-switcher {
+      padding: 20px 20px 48px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      grid-template-columns: 264px minmax(0, 1fr);
+      align-items: start;
+      gap: 22px;
+    }
+    .sidebar.card {
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      padding: 18px 14px;
+      display: grid;
+      gap: 16px;
+      scrollbar-width: thin;
+    }
+    .brand, .nav-line, .spread, .tools-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand { padding: 4px 2px 10px; }
+    .brand h1 { margin: 0; font-size: 1rem; }
+    .subtitle, .muted { font-size: .85rem; color: var(--text-muted); }
+    .brand svg { width: 39px; padding: 7px; border-radius: 12px; color: white; background: var(--primary); }
+    .set-switcher, .top-actions { display: grid; gap: 8px; }
+    .top-actions { grid-template-columns: 1fr 1fr; }
+    .tools-head { border-top: 1px solid var(--border); padding-top: 16px; }
+    #toolsToggle { display: none; }
+    #openStatsBtn { grid-column: 1 / -1; }
+    .top-actions .btn { padding: 8px 2px; font-size: .83rem; }
+    .top-actions .btn-ghost-danger { background: transparent; border-color: transparent; }
+    .nav-line { justify-content: space-between; }
+    .nav-line span { font-size: .76rem; font-variant-numeric: tabular-nums; }
+    .set-switcher .set-choice {
+      display: grid;
       gap: 8px;
-      width: 100%;
-    }
-
-    .set-choice {
-      min-height: 44px;
-      flex-wrap: wrap;
-      justify-content: space-between;
       text-align: left;
+      justify-content: stretch;
+      padding: 14px;
+      background: transparent;
+      border-color: transparent;
+      border-radius: 12px;
     }
-
-    .set-choice[aria-pressed="true"] {
-      border-color: var(--primary);
+    .set-choice small { font-size: .79rem; color: var(--text-muted); }
+    .set-choice[aria-pressed="false"]:hover { transform: translateY(-2px); }
+    .set-switcher .set-choice[aria-pressed="true"] {
       background: var(--primary-soft);
+      box-shadow: inset 4px 0 var(--primary);
       color: var(--primary-hover);
+      border-color: transparent;
     }
+    .meter { display: block; height: 5px; background: #dbe5df; border-radius: 6px; overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
+    #statsSetSwitcher { grid-template-columns: repeat(3, 1fr); }
+    #statsSetSwitcher small { display: none; }
+    .workspace { min-width: 0; overflow-wrap: anywhere; }
+    .spread { flex-wrap: wrap; justify-content: space-between; }
+    .section-head h2, #codeView :is(h2, h3, h4) { margin: 0; line-height: 1.45; }
+    .section-head { margin-bottom: 6px; }
+    .section-head h2 { font-size: 1.2rem; }
 
     .sync-notice {
       margin-bottom: 14px;
@@ -633,11 +631,14 @@
       border-color: #86efac;
     }
 
-    #syncModeBadge {
-      white-space: nowrap;
-      flex-shrink: 0;
-      width: 14em;
-      justify-content: center;
+    #syncModeBadge { flex: 1; justify-content: center; overflow-wrap: anywhere; text-align: center; }
+    #syncModeBadge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex: none;
     }
 
     .del-btn {
@@ -686,6 +687,190 @@
       background: rgba(255, 255, 255, 0.24);
     }
 
+    .bar-fill { display: block; }
+    .opt-btn > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+    .btn:active:not(:disabled) { filter: brightness(.94); }
+    :is(summary, textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .stack, #codePracticeView { display: grid; gap: 14px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+    #codeView { font-size: .95rem; }
+    #codeView :is(pre, textarea) { font-family: var(--mono); }
+    #codeView :is(p, ul) { margin: 8px 0; }
+    #codeView summary { cursor: pointer; color: var(--primary-hover); font-weight: 600; padding: 6px 0; }
+    #codeView details[open] > summary { margin-bottom: 6px; }
+    #codeView details { min-width: 0; }
+    #codePracticeView, #codeHubView { scroll-margin-top: 16px; }
+    .hub-intro.card { background: linear-gradient(110deg, #e3f3ea, #f3f6eb); border-color: #c9dfd1; color: var(--primary-hover); }
+    .hub-intro .meter { height: 8px; background: #c9e0d5; }
+    .filters { margin: 18px 0; }
+    .filters select {
+      background: var(--surface);
+      color: var(--text);
+      font-size: .85rem;
+      padding: 7px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #codeView .btn[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
+    .filters .btn { border-radius: 22px; padding: 7px 12px; }
+    .code-grid, .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 294px), 1fr));
+      gap: 14px;
+    }
+    .exercise.card, .mode-grid .card { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .exercise .control-row { gap: 6px; }
+    .exercise h3 { font-size: 1.08rem; }
+    .exercise .btn { background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; border: 0; }
+    .exercise .btn:hover:not(:disabled) { background: var(--primary); color: white; }
+    .exercise .routes, .mode-grid strong { margin-top: auto; padding-top: 6px; }
+    .routes { display: flex; gap: 6px; flex-wrap: wrap; }
+    .route { font-size: .76rem; border-radius: 6px; padding: 4px 6px; background: #eff2ef; color: var(--text-muted); }
+    .route.ok, .complete.btn { background: var(--success-bg); color: var(--success); }
+    .route.started, .textbook { background: #e9f1ff; color: #265694; }
+    .homework { color: var(--warn); background: var(--warn-bg); }
+    .mock_exams { color: #69459a; background: #f4edff; }
+    .stages { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0; list-style: none; margin: 4px 0; }
+    .stages li {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: .85rem;
+      padding: 10px 2px;
+      border-bottom: 3px solid var(--border);
+    }
+    .stages .past { color: var(--primary); border-color: var(--success-border); }
+    .stages [aria-current] { color: var(--primary); border-color: currentColor; font-weight: 700; }
+    .stages b, .swap b {
+      display: grid;
+      place-items: center;
+      height: 25px;
+      width: 25px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--surface-soft);
+    }
+    .stages [aria-current] b { color: white; background: var(--primary); }
+    .notes { background: var(--warn-bg); padding: 12px 16px 12px 32px; border-radius: 10px; font-size: .9rem; }
+    .notes li + li { margin-top: 6px; }
+    .bench {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, .58fr);
+      align-items: start;
+      transition: grid-template-columns .22s ease;
+    }
+    .bench.collapsed { grid-template-columns: minmax(0, 1fr) minmax(0, 0fr); }
+    .bench .card { min-width: 0; padding: 18px; }
+    #guidePanel {
+      margin-left: 14px;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow: auto;
+      font-size: .9rem;
+      background: #fffaf0;
+      border-color: #e9dfcb;
+    }
+    .collapsed #guidePanel { display: none; }
+    #guidePanel details { border-top: 1px solid #e6dcc7; padding-top: 8px; }
+    #guidePanel summary { color: #754915; }
+    #guidePanel pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: .84rem;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f2eee3;
+    }
+    #guidePanel .bits { white-space: pre; overflow-x: auto; }
+    .hint-item { margin-top: 16px; }
+    .hint-item h4 { font-family: var(--mono); font-size: 1rem; color: var(--primary); }
+    .flow-row, .message {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .flow-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .swap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: inherit;
+      font-size: .9rem;
+      color: var(--text);
+      text-align: left;
+      cursor: grab;
+      border: 0;
+      padding: 4px;
+      background: transparent;
+    }
+    .flow-row:has(.swap[aria-pressed="true"]) { outline: 2px solid var(--blue); background: #eef4ff; }
+    .arrows { display: flex; gap: 6px; }
+    .arrows .btn { padding: 6px 10px; font-size: 1.05rem; }
+    .reason { grid-column: 1 / -1; font-size: .86rem; }
+    .good { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
+    .bad { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+    .bad-text { color: var(--danger); }
+    .ok { color: var(--success); }
+    .steps { display: flex; flex-wrap: wrap; gap: 8px; }
+    .steps .btn { padding: 6px; min-width: 40px; font-weight: 600; }
+    .steps [aria-current].btn { color: white; background: var(--blue); border-color: var(--blue); }
+    .steps [aria-disabled="true"] { background: #f1f2f2; color: #596460; cursor: not-allowed; }
+    .preview { background: var(--surface-soft); padding: 6px 12px; border-radius: 9px; }
+    #previewCode { position: relative; max-height: 320px; }
+    #previewCode mark { color: #ffedc1; background: #574929; }
+    #previewCode .passed-code { color: #95e7bc; }
+    #previewCode mark.passed-code { background: #183f35; }
+    .editor { background: var(--code-bg); color: var(--code-fg); border-radius: 12px; overflow: hidden; }
+    .editor .spread { color: #b8d9ce; background: #223941; font-size: .8rem; padding: 9px 14px; }
+    .input-wrap { display: grid; grid-template-columns: 42px minmax(0, 1fr); }
+    #lines, #codeEditor {
+      font: 15px/1.7 var(--mono);
+      height: 270px;
+      padding: 14px 10px;
+      margin: 0;
+      border: none;
+    }
+    #lines { text-align: right; color: #94adae; overflow: hidden; user-select: none; background: #13252c; }
+    #codeEditor { color: #f2f8f6; background: transparent; width: 100%; resize: vertical; min-height: 160px; tab-size: 4; }
+    #codeEditor::placeholder { color: #a4bdbd; }
+    #codeEditor:focus { outline: 2px solid #87cfc3; outline-offset: -2px; }
+    .checks { list-style: none; padding: 0; font-size: .9rem; }
+    .checks li { padding: 5px 0; }
+    #diagnosis:empty, #flowResult:empty { display: none; }
+    #codeStats { overflow-wrap: anywhere; }
+    @media (max-width: 1120px) {
+      .app { padding-inline: 12px; gap: 14px; }
+      .bench .card { padding: 12px; }
+      #guidePanel { margin-left: 10px; }
+      .stages li { flex-direction: column; }
+    }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: minmax(0, 1fr); padding-top: 10px; }
+      .sidebar.card { position: static; max-height: none; padding: 12px; gap: 8px; }
+      .brand { padding: 0; }
+      .brand > div { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
+      .set-switcher { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .set-switcher .set-choice { padding: 8px 6px; text-align: center; }
+      .set-choice small { display: none; }
+      .nav-line { flex-direction: column; gap: 1px; }
+      .nav-line span { font-size: .75rem; white-space: nowrap; }
+      .tools-head { padding: 0; border: 0; }
+      #toolsToggle { display: inline-flex; }
+      .top-actions:not(.expanded) { display: none; }
+      button, select, .toggle-label, .steps .btn { min-height: 44px; min-width: 44px; }
+      .btn, .field, select { max-width: 100%; }
+      #codeView summary { padding-block: 10px; min-height: 44px; }
+      .bench, .bench.collapsed { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      #guidePanel { position: static; margin: 0; grid-row: 1; max-height: none; }
+      #codeEditor, #lines { font-size: 16px; }
+      .toast-bar { width: max-content; }
+      .toast-btn { flex: none; }
+    }
     @media (max-width: 640px) {
       #syncModeBadge { font-size: 0.75rem; padding-inline: 6px; }
       .card { padding: 16px; }
@@ -697,26 +882,40 @@
       #statsModal .modal-head { flex-wrap: wrap; gap: 8px; }
       .stats-table th, .stats-table td { padding: 8px 4px; }
       .bar-wrap { width: 44px; }
-      .set-choice { min-height: 44px; }
+      .field { width: 100%; }
+      .field select { flex: 1; min-width: 0; }
+      .filters > .control-row:first-child { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+      .filters > .control-row:last-child { width: 100%; }
+      .filters select { flex: 1; }
+      .stages li { font-size: .75rem; }
+      .arrows { flex-direction: column; }
+      .input-wrap { grid-template-columns: 32px minmax(0, 1fr); }
+      #lines { padding-inline: 3px; }
+      #codeView h2 { font-size: 1.2rem; }
+      .stats-table { font-size: .8rem; }
+      .stats-table .btn { padding-inline: 4px; }
+      .modal-head { flex-wrap: wrap; gap: 8px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .btn, .opt-btn { transition: none; }
+      .btn, .opt-btn, .bench { transition: none; }
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <header class="topbar">
-      <div class="topbar-head">
-        <div class="brand">
-          <h1>STM32 微机原理交互刷题系统</h1>
-          <div class="subtitle" id="metaSubtitle"></div>
-        </div>
-        <span class="mode-pill" id="syncModeBadge" role="status">正在读取存档</span>
+    <aside class="sidebar card">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>
+        </svg>
+        <div><h1>STM32 微机原理刷题</h1><div class="subtitle" id="metaSubtitle"></div></div>
       </div>
-      <div class="set-switcher" id="topSetSwitcher" role="group" aria-label="切换套题"></div>
-      <div class="top-actions">
-        <span class="stat-pill" id="globalSummary">总题数 <strong>0</strong> · 已刷 <strong>0</strong> · 错题 <strong>0</strong></span>
+      <nav class="set-switcher" id="topSetSwitcher" aria-label="选择题目组"></nav>
+      <div class="tools-head">
+        <span class="mode-pill" id="syncModeBadge" role="status">正在读取存档</span>
+        <button class="btn" id="toolsToggle" aria-expanded="false" aria-controls="tools">进度工具</button>
+      </div>
+      <div class="top-actions" id="tools">
         <button class="btn" id="openStatsBtn" type="button">薄弱统计</button>
         <button class="btn" id="exportProgressBtn" type="button" title="导出刷题进度 JSON（可用于将旧 file:// 离线记录迁入同步版）">导出进度</button>
         <button class="btn" id="importProgressBtn" type="button">导入进度</button>
@@ -724,8 +923,9 @@
         <button class="btn btn-ghost-danger" id="resetProgressBtn" type="button">重置当前套题</button>
         <button class="btn btn-ghost-danger" id="resetAllBtn" type="button">重置全部套题</button>
       </div>
-    </header>
+    </aside>
 
+    <main class="workspace">
     <section class="sync-notice hidden" id="syncNotice" aria-label="存档同步操作">
       <p id="syncMessage" role="alert"></p>
       <div class="control-row">
@@ -735,6 +935,10 @@
     </section>
 
     <section class="controls-card hidden" id="practiceControls">
+      <div class="section-head spread">
+        <h2 id="practiceTitle"></h2>
+        <span class="muted" id="globalSummary"></span>
+      </div>
       <div class="control-row">
         <label class="field">
           <span>章节</span>
@@ -779,7 +983,7 @@
       <button class="btn btn-primary hidden" id="startBtn" type="button">开始练习</button>
     </section>
 
-    <main id="questionView" class="card hidden">
+    <section id="questionView" class="card hidden">
       <div class="q-meta">
         <span class="q-id" id="qId">CH01-001</span>
         <span class="q-chap" id="qSet"></span>
@@ -828,7 +1032,7 @@
           <button class="btn btn-primary hidden" id="nextBtn" type="button">下一题</button>
         </div>
       </div>
-    </main>
+    </section>
 
     <section id="summaryView" class="card hidden">
       <div class="summary-header">
@@ -847,6 +1051,11 @@
       <p id="emptyMsg" style="font-size:1rem;margin-bottom:14px;">当前筛选条件下暂无符合的题目。</p>
       <button class="btn btn-primary" id="resetFiltersBtn" type="button">查看全部章节与题目</button>
     </section>
+    <div id="codeView" class="hidden">
+      <section id="codeHubView"></section>
+      <section id="codePracticeView" class="hidden"></section>
+    </div>
+    </main>
   </div>
 
   <!-- Chapter Stats Modal -->
@@ -860,7 +1069,8 @@
       </div>
       <div class="set-switcher" id="statsSetSwitcher" role="group" aria-label="切换统计套题"></div>
       <div id="tagSummary" class="control-row" style="margin:10px 0;"></div>
-      <table class="stats-table">
+      <div id="codeStats" class="hidden"></div>
+      <table class="stats-table" id="choiceStats">
         <thead>
           <tr>
             <th>章节</th>
@@ -906,6 +1116,12 @@
     }];
     const defaultSet = sets.find(set => set.id === (data.meta || {}).defaultSet) || sets[0];
     const knownSetIds = [...new Set(["set1", "set2", ...sets.map(set => set.id)])];
+    const bank = data.codeBank || [];
+    const codeSet = { id: "code", name: "代码编写 · 分步引导" };
+    const groups = [...sets, codeSet];
+    const groupLabels = { set1: "进阶题", set2: "基础题", code: "代码题" };
+    const modeNames = { std: "固件库", reg: "寄存器" };
+    const modes = Object.keys(modeNames);
     const keys = ["A", "B", "C", "D"];
     const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
     const union = (a, b) => [...new Set([...a, ...b])];
@@ -934,12 +1150,62 @@
       };
     }
 
+    function normalizeCodeProgress(raw = {}) {
+      if (!object(raw)) throw new Error("codeProgress 必须为对象");
+      const result = {};
+      for (const [id, item] of Object.entries(raw)) {
+        if (!/^CODE-[0-9]{2}$/.test(id) || !object(item)) throw new Error("代码题进度格式有误");
+        const { flowPassed = false, lastMode = "", modes: routes = {} } = item;
+        if (typeof flowPassed !== "boolean" || (lastMode !== "" && !modes.includes(lastMode)) ||
+            !object(routes) || Object.keys(routes).some(key => !modes.includes(key))) {
+          throw new Error(id + " 的流程或路线无效");
+        }
+        const record = result[id] = { flowPassed, lastMode, modes: {} };
+        for (const name of modes) {
+          const route = own(routes, name) ? routes[name] : {};
+          if (!object(route)) throw new Error(id + " 的路线进度无效");
+          const { completedStepIds = [], drafts = {}, finished = false, updatedAt = 0 } = route;
+          const valid = new RegExp("^" + name + "-[1-9][0-9]*$");
+          if (!Array.isArray(completedStepIds) || !object(drafts) || typeof finished !== "boolean" ||
+              !Number.isSafeInteger(updatedAt) || updatedAt < 0 ||
+              ![...completedStepIds, ...Object.keys(drafts)].every(k => typeof k === "string" && valid.test(k)) ||
+              !Object.values(drafts).every(v => typeof v === "string")) {
+            throw new Error(id + " 的步骤或代码草稿无效");
+          }
+          record.modes[name] = { completedStepIds: ids(completedStepIds), drafts: { ...drafts }, finished, updatedAt };
+        }
+      }
+      return result;
+    }
+
+    function mergeCodeProgress(old, incoming) {
+      const merged = { ...old };
+      const latest = item => Math.max(...modes.map(name => item.modes[name].updatedAt));
+      for (const [id, item] of Object.entries(normalizeCodeProgress(incoming))) {
+        const prev = old[id];
+        merged[id] = item;
+        if (!prev) continue;
+        item.flowPassed ||= prev.flowPassed;
+        if (!item.lastMode || latest(prev) > latest(item)) item.lastMode = prev.lastMode || item.lastMode;
+        for (const name of modes) {
+          const before = prev.modes[name], after = item.modes[name];
+          after.completedStepIds = union(before.completedStepIds, after.completedStepIds);
+          after.finished ||= before.finished;
+          after.drafts = before.updatedAt > after.updatedAt
+            ? { ...after.drafts, ...before.drafts } : { ...before.drafts, ...after.drafts };
+          after.updatedAt = Math.max(before.updatedAt, after.updatedAt);
+        }
+      }
+      return merged;
+    }
+
     function normalizeState(raw = {}) {
       const source = object(raw.sets) ? raw.sets : { set1: raw };
       return {
-        activeSet: knownSetIds.includes(raw.activeSet) ? raw.activeSet : defaultSet.id,
+        activeSet: groups.some(group => group.id === raw.activeSet) ? raw.activeSet : defaultSet.id,
+        codeProgress: normalizeCodeProgress(raw.codeProgress),
         hideBlankOptions: Boolean(raw.hideBlankOptions),
-        sets: Object.fromEntries(union(knownSetIds, Object.keys(source)).map(id => [
+        sets: Object.fromEntries(union(knownSetIds, Object.keys(source)).filter(id => id !== "code").map(id => [
           id, normalizeSet(object(source[id]) ? source[id] : {})
         ]))
       };
@@ -961,7 +1227,7 @@
     }
 
     function meaningful(state) {
-      return state.hideBlankOptions || state.activeSet !== defaultSet.id || Object.values(state.sets).some(set =>
+      return Object.keys(state.codeProgress).length > 0 || state.hideBlankOptions || state.activeSet !== defaultSet.id || Object.values(state.sets).some(set =>
         Object.keys(set.attempted).length || Object.keys(set.byFp).length ||
         set.wrongIds.length || set.starIds.length || set.hiddenIds.length || set.session
       );
@@ -978,7 +1244,7 @@
     let remoteError = null;
     let localSaved = true;
     let dirty = Boolean(stored.pendingSync || (!own(stored, "state") && meaningful(appState)));
-    const pendingReplace = new Map(ids(stored.replaceSets).filter(id => own(appState.sets, id)).map(id => [id, 0]));
+    const pendingReplace = new Map(ids(stored.replaceSets).filter(id => own(groupLabels, id)).map(id => [id, 0]));
     let changeVersion = 0;
     let inFlightVersion = -1;
     let beaconVersion = -1;
@@ -992,9 +1258,15 @@
     let currentDraw = null;
     let hasRound = false;
     let action = null;
+    let work = null;
+    let hintsOpen = stored.hintsOpen !== false;
+    let draftTimer;
+    const codeFilters = { category: "", chapter: "", status: "" };
+    const practiceDrafts = new Map();
 
     const el = Object.fromEntries([
-      "metaSubtitle", "syncModeBadge", "globalSummary", "topSetSwitcher", "statsSetSwitcher", "tagSummary",
+      "codeView", "codeHubView", "codePracticeView", "statsTitle", "codeStats", "choiceStats",
+      "toolsToggle", "tools", "practiceTitle", "metaSubtitle", "syncModeBadge", "globalSummary", "topSetSwitcher", "statsSetSwitcher", "tagSummary",
       "syncNotice", "syncMessage", "retrySyncBtn", "overwriteSyncBtn", "practiceControls", "overview",
       "overviewText", "startBtn", "chapterFilter", "statusFilter", "modeSelect", "hideBlankToggle",
       "shuffleToggle", "newRoundBtn", "openStatsBtn", "exportProgressBtn", "importProgressBtn",
@@ -1021,7 +1293,7 @@
     function writeLocal() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          version: 3, state: appState, baseRevision: revision,
+          version: 3, state: appState, baseRevision: revision, hintsOpen,
           pendingSync: httpMode && dirty, replaceSets: [...pendingReplace.keys()]
         }));
         localSaved = true;
@@ -1059,6 +1331,8 @@
     }
 
     function saveState() {
+      clearTimeout(draftTimer);
+      draftTimer = null;
       dirty = true;
       changeVersion += 1;
       writeLocal();
@@ -1115,6 +1389,7 @@
     }
 
     function flushProgress() {
+      if (draftTimer) saveState();
       if (!dirty) return;
       writeLocal();
       const conflict = remoteError && ["SHRINK_GUARD", "STALE_PROGRESS"].includes(remoteError.code);
@@ -1144,6 +1419,7 @@
           syncMode = true;
         }
         const saved = await requestJSON("/api/progress", options);
+        if (draftTimer) saveState();
         const local = appState;
         const remote = saved.state && normalizeState(saved.state);
         const remoteSnapshot = remote && comparable(remote);
@@ -1297,7 +1573,11 @@
     }
 
     function mergeStates(remote, local, preferLocal, replacements = new Set()) {
-      const result = { ...(preferLocal ? local : remote), sets: Object.create(null) };
+      const result = {
+        ...(preferLocal ? local : remote), sets: Object.create(null),
+        hideBlankOptions: remote.hideBlankOptions || local.hideBlankOptions,
+        codeProgress: replacements.has("code") ? local.codeProgress : mergeCodeProgress(remote.codeProgress, local.codeProgress)
+      };
       for (const id of union(Object.keys(remote.sets), Object.keys(local.sets))) {
         const a = remote.sets[id] || normalizeSet();
         const b = local.sets[id] || normalizeSet();
@@ -1350,30 +1630,38 @@
       };
     }
 
+    function meter(done, total) {
+      return `<span class="meter" aria-hidden="true"><i style="width:${100 * done / (total || 1)}%"></i></span>`;
+    }
+
+    function codeTotals() {
+      const counts = bank.map(q => modes.filter(m => appState.codeProgress[q.id]?.modes[m].finished).length);
+      return { total: data.meta?.codeTotal ?? bank.length, done: counts.filter(Boolean).length,
+        both: counts.filter(count => count === 2).length };
+    }
+
     function updateGlobalSummary() {
-      const { total, done, wrong } = setTotals(quizSet);
-      el.globalSummary.textContent = "可练 " + total + " 题 · 已刷 " + done + " · 错题本 " + wrong;
-      for (const container of [el.topSetSwitcher, el.statsSetSwitcher]) {
-        if (!container.children.length) {
-          for (const set of sets) {
-            const button = document.createElement("button");
-            button.type = "button";
+      groups.forEach((group, index) => {
+        const { id, name } = group;
+        const { total, done, wrong } = id === "code" ? codeTotals() : setTotals(group);
+        if (id === appState.activeSet && id !== "code") {
+          el.globalSummary.textContent = `可练 ${total} 题 · 已刷 ${done} · 错题本 ${wrong}`;
+        }
+        for (const container of [el.topSetSwitcher, el.statsSetSwitcher]) {
+          let button = container.children[index];
+          if (!button) {
+            button = document.createElement("button");
             button.className = "btn set-choice";
-            const name = document.createElement("strong");
-            name.textContent = set.name;
-            button.append(name, document.createElement("span"));
-            button.addEventListener("click", () => switchSet(set.id));
+            button.addEventListener("click", () => switchSet(id));
             container.appendChild(button);
           }
-        }
-        sets.forEach((set, index) => {
-          const button = container.children[index];
-          const { total, done } = setTotals(set);
-          button.lastElementChild.textContent = "已刷 " + done + " / " + total;
-          button.setAttribute("aria-pressed", String(set.id === quizSet.id));
+          button.innerHTML = `<span class="nav-line"><strong>${groupLabels[id]}</strong>
+            <span>${id === "code" ? "已通关" : "已刷"} ${done} / ${total}</span></span>
+            ${meter(done, total)}<small>${escapeHtml(name)}</small>`;
+          button.setAttribute("aria-pressed", String(id === appState.activeSet));
           button.disabled = mutatingQuestion;
-        });
-      }
+        }
+      });
     }
 
     function initFilters(session = {}) {
@@ -1390,7 +1678,7 @@
       el.modeSelect.value = [...el.modeSelect.options].some(o => o.value === session.mode) ? session.mode : "FREE";
       el.hideBlankToggle.checked = appState.hideBlankOptions;
       el.shuffleToggle.checked = session.shuffleOptions !== false;
-      el.metaSubtitle.textContent = quizSet.name + (quizSet.subtitle ? " · " + quizSet.subtitle : "");
+      el.practiceTitle.textContent = quizSet.subtitle || quizSet.name;
       el.deleteBtn.textContent = syncMode ? "删除本题" : "屏蔽本题";
       el.deleteBtn.title = syncMode ? "从当前套题的 Markdown 题库删除本题，10 秒内可撤销" : "在本地屏蔽本题";
     }
@@ -1418,8 +1706,8 @@
     }
 
     function switchSet(id) {
-      if (id === quizSet.id || mutatingQuestion || !sets.some(set => set.id === id)) return;
-      captureSession();
+      if (id === appState.activeSet || mutatingQuestion || !groups.some(set => set.id === id)) return;
+      if (appState.activeSet !== "code") captureSession();
       appState.activeSet = id;
       saveState();
       el.toastBar.classList.add("hidden");
@@ -1431,14 +1719,22 @@
     }
 
     function renderActiveSet() {
-      quizSet = sets.find(set => set.id === appState.activeSet) || defaultSet;
-      appState.activeSet = quizSet.id;
+      const coding = appState.activeSet === "code";
+      el.practiceControls.classList.toggle("hidden", coding);
+      el.codeView.classList.toggle("hidden", !coding);
+      quizSet = groups.find(group => group.id === appState.activeSet);
+      el.metaSubtitle.textContent = quizSet.name;
+      updateGlobalSummary();
       progress = appState.sets[quizSet.id];
+      if (el.statsModal.open) openStatsModal();
+      if (coding) {
+        currentDraw = null;
+        for (const view of [el.overview, el.questionView, el.summaryView, el.emptyView]) view.classList.add("hidden");
+        renderCode();
+        return;
+      }
       const session = progress.session || {};
       initFilters(session);
-      updateGlobalSummary();
-      if (el.statsModal.open) openStatsModal();
-
       currentDraw = null;
       roundIndex = 0;
       roundQueue = [];
@@ -1753,7 +2049,567 @@
       }
     }
 
+    // Keep the two C spellings in sync with build_quiz.normalize_c_code_candidates.
+    function normalizeCCodeCandidates(code) {
+      const clean = code.replace(/'(?:\\[^\n]|[^'\\])*'|"(?:\\[^\n]|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+        token => token.startsWith("/") ? " " : token)
+        .replace(/[\p{White_Space}\x1c-\x1f]+/gu, " ").replace(/^ | $/g, "");
+      const expr = /(?<![\p{L}\p{N}_.])(0[xX][\da-fA-F]+|\d+)[uUlL]* *(<<|-) *(0[xX][\da-fA-F]+|\d+)[uUlL]*(?![\p{L}\p{N}_.])/gu;
+      const folded = clean.replace(expr, (text, left, op, right) => {
+        const a = BigInt(left), b = BigInt(right);
+        if (op === "<<") return b < 32n ? String(a << b) : text;
+        return String(a - b);
+      });
+      return folded === clean ? [clean] : [clean, folded];
+    }
+
+    function diagnose(step, code) {
+      const candidates = normalizeCCodeCandidates(code);
+      function matches(pattern) {
+        const re = new RegExp(pattern);
+        return candidates.some(text => re.test(text));
+      }
+      const blocked = step.forbid.find(rule => matches(rule.pattern));
+      if (blocked) return { passed: false, message: blocked.message };
+      const checks = step.checks.map(check => ({
+        ...check, ok: (!check.anyOf || check.anyOf.some(matches)) && (!check.allOf || check.allOf.every(matches))
+      }));
+      return { passed: checks.every(check => check.ok), checks };
+    }
+
+    function codeSummary() {
+      const { total, done, both } = codeTotals();
+      return `已通关 ${done} / ${total}　·　双路线全部通关 ${both} / ${total}`;
+    }
+
+    function codeStatus(q) {
+      const record = appState.codeProgress[q.id];
+      if (!record) return "未开始";
+      return modes.some(name => record.modes[name].finished) ? "已通关" : "进行中";
+    }
+
+    function nextStep(q, name) {
+      const completed = appState.codeProgress[q.id]?.modes[name].completedStepIds || [];
+      const steps = q.modes[name].steps;
+      const index = steps.findIndex(step => !completed.includes(step.id));
+      return index < 0 ? steps.length : index;
+    }
+
+    function routeBadges(q) {
+      return '<div class="routes">' + modes.map(name => {
+        const route = appState.codeProgress[q.id]?.modes[name];
+        const total = q.modes[name].steps.length;
+        const n = nextStep(q, name);
+        const started = n || route?.updatedAt || Object.keys(route?.drafts || {}).length;
+        const label = route?.finished ? "✓ 已通关" : started ? `第 ${Math.min(n + 1, total)}/${total} 步` : "未开始";
+        return `<span class="route ${route?.finished ? "ok" : started ? "started" : ""}">${modeNames[name]}：${label}</span>`;
+      }).join("") + "</div>";
+    }
+
+    function questionMeta(q) {
+      return `<div class="control-row">
+        <span class="q-id">${q.id}</span><span class="tag ${q.category}">${escapeHtml(q.categoryLabel)}</span>
+        <span class="tag">${escapeHtml(q.difficulty)}</span></div>
+        <div class="muted">${escapeHtml(q.chapterName)}</div>`;
+    }
+
+    function renderHub() {
+      const categories = { "": "全部", homework: "老师作业", textbook: "教材原题", mock_exams: "模拟卷编程" };
+      const { category, chapter, status } = codeFilters;
+      const { total, done } = codeTotals();
+      const list = bank.filter(q => (!category || q.category === category) &&
+        (!chapter || q.chapter === chapter) && (!status || codeStatus(q) === status));
+      el.codeHubView.innerHTML = `<header class="card hub-intro stack">
+        <div class="spread"><h2>代码编写</h2><strong>${codeSummary()}</strong></div>${meter(done, total)}
+        <div>先排流程顺序 → 选择固件库或寄存器 → 分步写代码。卡住时，展开引导提示看思路和写法。</div>
+      </header>
+      <div class="spread filters">
+        <div role="group" aria-label="代码题来源" class="control-row">${Object.entries(categories).map(([id, label]) =>
+          `<button class="btn btn-sm" data-act="filter" data-value="${id}" aria-pressed="${id === category}">${label} (${bank.filter(q => !id || id === q.category).length})</button>`
+        ).join("")}</div>
+        <div class="control-row">
+          <select aria-label="按章节筛选" data-filter="chapter">
+            <option value="">全部章节</option><option value="06">第6章 GPIO</option>
+            <option value="07">第7章 中断和事件</option><option value="08">第8章 定时器</option>
+            <option value="09">第9章 串行通信</option>
+          </select>
+          <select aria-label="按完成状态筛选" data-filter="status">
+            <option value="">全部状态</option><option>未开始</option><option>进行中</option><option>已通关</option>
+          </select>
+        </div>
+      </div>
+      <div class="code-grid">${list.map(q => {
+        const record = appState.codeProgress[q.id];
+        const mode = record?.lastMode;
+        const actionLabel = codeStatus(q) === "已通关" ? "复盘 / 换另一种写法" :
+          mode ? `继续第 ${Math.min(nextStep(q, mode) + 1, q.modes[mode].steps.length)} 步` :
+          record?.flowPassed ? "继续选择写法" : "开始挑战";
+        return `<article class="card exercise stack">
+          ${questionMeta(q)}<h3>${escapeHtml(q.title)}</h3><div class="muted">${escapeHtml(q.summary)}</div>
+          ${routeBadges(q)}<button class="btn" data-act="open" data-value="${q.id}">${actionLabel} →</button>
+        </article>`;
+      }).join("") || '<div class="card empty-state">没有符合条件的代码题。<button class="btn" data-act="all">清除筛选</button></div>'}</div>`;
+      for (const select of el.codeHubView.querySelectorAll("select")) select.value = codeFilters[select.dataset.filter];
+    }
+
+    function openCode(q) {
+      const record = appState.codeProgress[q.id];
+      work = { q, stage: "flow", mode: record?.lastMode, index: 0 };
+      if (!record?.flowPassed) return shuffleFlow();
+      if (record.lastMode && codeStatus(q) !== "已通关") return selectMode(record.lastMode);
+      setStage("mode");
+    }
+
+    function setStage(stage) {
+      work.stage = stage;
+      renderCode();
+      el.codePracticeView.scrollIntoView({ block: "start" });
+    }
+
+    function shuffleFlow() {
+      const steps = work.q.flowSteps;
+      const order = shuffleArray(steps);
+      if (order.every((step, i) => step === steps[i])) order.push(order.shift());
+      Object.assign(work, { order, checked: false, selected: -1 });
+      setStage("flow");
+    }
+
+    function renderCode() {
+      el.codeHubView.classList.toggle("hidden", !!work);
+      el.codePracticeView.classList.toggle("hidden", !work);
+      if (!work) return renderHub();
+      const { q, stage, mode, index } = work;
+      const stages = { flow: "流程排序", mode: "选择编写方式", write: "分步写代码", done: "完整验收" };
+      const stageIndex = Object.keys(stages).indexOf(stage);
+      const guided = stage === "flow" || stage === "write";
+      const step = stage === "write" && q.modes[mode].steps[index];
+      const source = `<div class="source-box"><strong>讲义出处</strong> <code>notes/review/</code>${formatSource(q.source)}</div>`;
+      el.codePracticeView.innerHTML = `<div class="spread">
+        <button class="btn" data-act="hub">← 返回代码题列表</button>
+        ${guided ? '<button class="btn" data-act="hints" aria-controls="guidePanel"></button>' : ""}
+      </div>
+      <header class="card stack">
+        ${questionMeta(q)}<h2>${escapeHtml(q.title)}</h2>
+        <ol class="stages">${Object.values(stages).map((label, i) =>
+          `<li ${i === stageIndex ? 'aria-current="step"' : ""} class="${i < stageIndex ? "past" : ""}"><b>${i < stageIndex ? "✓" : i + 1}</b>${label}</li>`).join("")}</ol>
+        <details class="problem" ${stage === "flow" ? "open" : ""}>
+          <summary>题目要求与硬件条件</summary>${renderRichMarkdown(q.problem)}
+          <ul class="notes">${q.hardwareNotes.map(note => `<li>${formatInlineText(note)}</li>`).join("")}</ul>
+        </details>
+        ${step ? `<details><summary>查看讲义出处</summary>${source}</details>` : ""}
+      </header>
+      ${guided ? `<div class="bench">
+        <div class="card stack task">${step ? editorMarkup(step) : flowMarkup()}</div>
+        <aside id="guidePanel" class="card stack">
+          <div class="spread"><h3>引导提示</h3><button class="btn btn-sm" data-act="hints">收起</button></div>
+          ${step ? hintMarkup(step) : `<details><summary>流程思路提示</summary>${renderRichMarkdown(q.flowHint)}</details>`}
+        </aside>
+      </div>` : stage === "mode" ? modeMarkup() : doneMarkup(source)}`;
+      if (guided) toggleHints();
+      if (step) initEditor(step);
+      if (stage === "flow") drawOrder();
+    }
+
+    function toggleHints() {
+      const toggle = el.codePracticeView.querySelector('[aria-controls="guidePanel"]');
+      toggle.textContent = hintsOpen ? "引导提示 · 已展开" : "引导提示 · 已收起";
+      toggle.setAttribute("aria-expanded", String(hintsOpen));
+      document.getElementById("guidePanel").inert = !hintsOpen;
+      el.codePracticeView.querySelector(".bench").classList.toggle("collapsed", !hintsOpen);
+    }
+
+    function flowMarkup() {
+      return `<h3>${escapeHtml(work.q.flowPrompt)}</h3>
+        <div class="muted">拖动步骤、点击上下箭头，或依次点两张卡片交换位置。</div>
+        <div id="flowList" class="stack"></div>
+        <div id="flowResult" role="status"></div>
+        <div class="control-row">
+          <button class="btn btn-primary" data-act="checkFlow">检查流程顺序</button>
+          <button class="btn" data-act="shuffle">重排温习</button>
+        </div>`;
+    }
+
+    function drawOrder() {
+      const { q, order, checked, selected } = work;
+      const correct = order.every((step, i) => step === q.flowSteps[i]);
+      document.getElementById("flowList").innerHTML = order.map((step, i) => {
+        const ok = step === q.flowSteps[i];
+        return `<div draggable="true" class="flow-row ${checked ? ok ? "good" : "bad" : ""}" data-index="${i}">
+          <button class="swap" data-act="swap" aria-pressed="${selected === i}">
+            <b>${i + 1}</b><span><strong>${escapeHtml(step.title)}</strong><br>${escapeHtml(step.detail)}</span>
+          </button>
+          <div class="arrows">
+            <button class="btn" aria-label="上移第 ${i + 1} 步" data-act="up" ${!i ? "disabled" : ""}>↑</button>
+            <button class="btn" aria-label="下移第 ${i + 1} 步" data-act="down" ${i === order.length - 1 ? "disabled" : ""}>↓</button>
+          </div>
+          ${checked ? `<div class="reason">${ok ? "✓ 位置正确" : "✗ 再想想先后关系"} · ${escapeHtml(step.whyOrder)}</div>` : ""}
+        </div>`;
+      }).join("");
+      const passed = appState.codeProgress[q.id]?.flowPassed;
+      document.getElementById("flowResult").innerHTML = (checked ?
+        correct ? '<p class="ok">✓ 全部排对了！接下来，把这套流程写成程序。</p>' :
+          '<p class="bad-text">还有步骤需要调整。看看每张卡片下的原因，再试一次。</p>' : "") +
+        (passed ? `<button class="btn btn-primary" data-act="mode">${checked && correct ? "进入第 ② 步：选择编写方式 →" : "已通过流程，继续下一步 →"}</button>` : "");
+    }
+
+    function moveFlow(from, to, swap = false) {
+      const order = work.order;
+      if (swap) [order[from], order[to]] = [order[to], order[from]];
+      else order.splice(to, 0, order.splice(from, 1)[0]);
+      work.checked = false;
+      work.selected = -1;
+      drawOrder();
+      document.querySelectorAll("#flowList .swap")[to].focus({ preventScroll: true });
+    }
+
+    function checkFlow() {
+      const { q, order } = work;
+      work.checked = true;
+      work.selected = -1;
+      if (order.every((step, i) => step === q.flowSteps[i])) {
+        const record = appState.codeProgress[q.id] ||= normalizeCodeProgress({ [q.id]: {} })[q.id];
+        record.flowPassed = true;
+        saveState();
+      }
+      drawOrder();
+      document.getElementById("flowResult").scrollIntoView({ block: "nearest" });
+    }
+
+    function modeMarkup() {
+      const { q } = work;
+      return `<div class="spread"><h3>选择编写方式</h3><button class="btn" data-act="shuffle">重排温习</button></div>
+        <div class="mode-grid">${modes.map(name => {
+          const route = q.modes[name], saved = appState.codeProgress[q.id].modes[name];
+          const count = route.steps.filter(s => saved.completedStepIds.includes(s.id)).length;
+          return `<article class="card stack">
+            <h3>${escapeHtml(route.label)}</h3><div>${escapeHtml(route.summary)}</div>
+            <div class="muted">${escapeHtml(route.overviewTips)}</div>
+            <strong>${saved.finished ? "✓ 已通关" : "已完成"} ${count} / ${route.steps.length} 步</strong>
+            ${meter(count, route.steps.length)}
+            <button class="btn btn-primary" data-act="choose" data-value="${name}">${saved.finished ? "查看验收" : count ? "继续编写" : "选择" + modeNames[name]} →</button>
+          </article>`;
+        }).join("")}</div>`;
+    }
+
+    function selectMode(name, review = false) {
+      const { q } = work;
+      const record = appState.codeProgress[q.id];
+      record.lastMode = work.mode = name;
+      const saved = record.modes[name];
+      saved.updatedAt = Date.now();
+      work.index = review ? 0 : Math.min(nextStep(q, name), q.modes[name].steps.length - 1);
+      saveState();
+      setStage(saved.finished && !review ? "done" : "write");
+    }
+
+    function hintMarkup(step) {
+      const { summary, items } = step.codeHint;
+      return `<details open><summary>1　思路引导</summary>${renderRichMarkdown(step.guideHint.replace(/^【思路引导】/, ""))}</details>
+        <details><summary>2　展开代码写法提示</summary>${renderRichMarkdown(summary)}
+          ${items.map(item => `<section class="hint-item">
+            <h4>${escapeHtml(item.name)}</h4>
+            ${work.mode === "std" ? `<pre>${escapeHtml(item.signature)}</pre>` :
+              `<pre class="bits">${escapeHtml(item.bitDiagram)}</pre>
+              <p><b>涉及位</b>　${escapeHtml(item.bits)}</p><p><b>写入值</b>　${escapeHtml(item.value)}</p>`}
+            <p>${escapeHtml(item.role)}</p><b>用法</b><pre>${escapeHtml(item.usage)}</pre>
+          </section>`).join("")}
+        </details>
+        <details><summary>3　还是不会写？查看本步参考代码</summary>
+          <pre>${escapeHtml(step.referenceCode)}</pre>
+          <button class="btn" data-act="fill">一键填入编辑框</button>
+        </details>`;
+    }
+
+    function assemble(route, saved, current = -1, draft = "") {
+      const preview = current !== -1;
+      const template = preview ? escapeHtml(route.fileTemplate) : route.fileTemplate;
+      return template.replace(/^([ \t]*)\/\* __STEP_(\d+)__ \*\//gm, (_, indent, number) => {
+        const step = route.steps[number - 1];
+        const format = text => indent + text.replace(/\n/g, "\n" + indent);
+        if (number - 1 === current) {
+          if (saved.completedStepIds.includes(step.id) && draft === (saved.drafts[step.id] ?? step.referenceCode)) {
+            return `<mark class="passed-code">${escapeHtml(format("/* ✓ 已通过：" + step.title + " */\n" + draft))}</mark>`;
+          }
+          return `<mark>${escapeHtml(format("/* ✎ 当前正在编写：" + step.title + " */" + (draft ? "\n" + draft : "")))}</mark>`;
+        }
+        if (preview && !saved.completedStepIds.includes(step.id)) return indent + "/* 🔒 待编写：第 " + number + " 步 */";
+        const code = format(saved.drafts[step.id] || step.referenceCode);
+        return preview ? `<span class="passed-code">${indent}/* ✓ 第 ${number} 步 */\n${escapeHtml(code)}</span>` : code;
+      });
+    }
+
+    function editorMarkup(step) {
+      const { q, mode, index } = work;
+      const route = q.modes[mode], saved = appState.codeProgress[q.id].modes[mode];
+      const unlocked = nextStep(q, mode);
+      return `<div class="spread">
+          <button class="btn btn-sm" data-act="mode">← ${modeNames[mode]} · 选择写法</button>
+          <button class="btn btn-sm" data-act="other">切换为${modeNames[mode === "std" ? "reg" : "std"]}</button>
+        </div>
+        <div class="steps" aria-label="编写步骤">${route.steps.map((s, i) => {
+          const passed = saved.completedStepIds.includes(s.id);
+          return `<button class="btn ${passed ? "complete" : ""}" title="${escapeHtml(s.title)}"
+            aria-label="${escapeHtml(s.title)}${passed ? "，已通过" : ""}" data-act="step" data-value="${i}"
+            aria-disabled="${i > unlocked}" ${i === index ? 'aria-current="step"' : ""}>
+            ${passed ? "✓" : i > unlocked ? "🔒" : ""}${i + 1}</button>`;
+        }).join("")}</div>
+        <details class="preview" ${work.preview ? "open" : ""}>
+          <summary>完整程序上下文 · 定位第 ${index + 1} 步</summary><pre class="codeblock" id="previewCode"></pre>
+        </details>
+        <h3 id="stepTitle">${escapeHtml(step.title)}</h3>
+        <div>${formatInlineText(step.goal)}</div><div class="muted">${formatInlineText(step.contextNote)}</div>
+        <div class="editor">
+          <div class="spread"><b>main.c　/　${step.id}</b><span id="draftStatus"></span></div>
+          <div class="input-wrap"><pre id="lines" aria-hidden="true"></pre>
+            <textarea id="codeEditor" aria-labelledby="stepTitle" placeholder="${escapeHtml(step.placeholder)}"
+              wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+          </div>
+        </div>
+        <div class="control-row">
+          <button class="btn btn-sm" data-act="clear">清空重填</button>
+          ${index ? '<button class="btn btn-sm" data-act="frame">填入上一步框架</button>' : ""}
+          <span class="spacer"></span>
+          <button class="btn btn-primary" data-act="submit">提交检查本步</button>
+        </div>
+        <div class="muted">Tab 缩进 · Ctrl + Enter 检查 · 仅核对本步关键写法，不执行程序。</div>
+        <div id="diagnosis" role="status"></div>`;
+    }
+
+    function initEditor(step) {
+      const { q, mode, index } = work;
+      const route = q.modes[mode], saved = appState.codeProgress[q.id].modes[mode];
+      const key = q.id + "/" + step.id;
+      const editor = document.getElementById("codeEditor");
+      const feedback = document.getElementById("diagnosis");
+      const status = document.getElementById("draftStatus");
+      const lines = document.getElementById("lines");
+      const preview = document.getElementById("previewCode");
+      const passed = () => saved.completedStepIds.includes(step.id);
+      editor.value = practiceDrafts.get(key) ?? saved.drafts[step.id] ?? (passed() ? step.referenceCode : "");
+      const updatePreview = () => {
+        preview.innerHTML = assemble(route, saved, index, editor.value);
+        lines.textContent = editor.value.split("\n").map((_, i) => i + 1).join("\n");
+        lines.scrollTop = editor.scrollTop;
+      };
+      updatePreview();
+      preview.parentElement.ontoggle = () => {
+        work.preview = preview.parentElement.open;
+        if (work.preview) preview.scrollTop = preview.querySelector("mark").offsetTop - preview.clientHeight / 3;
+      };
+      editor.onscroll = () => { lines.scrollTop = editor.scrollTop; };
+      editor.oninput = () => {
+        feedback.replaceChildren();
+        updatePreview();
+        // A retry must not overwrite the last accepted program before it passes.
+        if (passed()) {
+          practiceDrafts.set(key, editor.value);
+          status.textContent = "重练中 · 通过后替换";
+          return;
+        }
+        saved.drafts[step.id] = editor.value;
+        saved.updatedAt = Date.now();
+        clearTimeout(draftTimer);
+        status.textContent = "保存中…";
+        draftTimer = setTimeout(() => {
+          saveState();
+          status.textContent = localSaved ? "已存草稿" : "本地保存失败";
+        }, 300);
+      };
+      editor.onkeydown = event => {
+        if (event.isComposing) return;
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          submit();
+        } else if ((event.key === "Tab" && !event.shiftKey) || event.key === "Enter") {
+          event.preventDefault();
+          const line = editor.value.slice(0, editor.selectionStart).split("\n").pop();
+          const insert = event.key === "Tab" ? "    " : "\n" + line.match(/^[ \t]*/)[0];
+          editor.setRangeText(insert, editor.selectionStart, editor.selectionEnd, "end");
+          editor.oninput();
+        }
+      };
+      function showChecks(result) {
+        const final = index === route.steps.length - 1;
+        feedback.innerHTML = result.message ? `<div class="message bad">✗ ${escapeHtml(result.message)}</div>` :
+          `<ul class="checks">${result.checks.map(check => `<li class="${check.ok ? "ok" : "bad-text"}">
+            ${check.ok ? "✓" : "✗"} ${escapeHtml(check.label)}${check.ok ? "" : " · " + escapeHtml(check.failHint)}</li>`).join("")}</ul>
+          ${result.passed ? `<div class="message good"><strong>✓ 本步通过</strong>${renderRichMarkdown(step.passExplain)}
+            <button class="btn btn-primary" data-act="next">${final ? "完成编写！查看完整代码验收 →" : "进入下一步 →"}</button></div>` : ""}`;
+      }
+      function submit() {
+        const result = diagnose(step, editor.value);
+        if (result.passed) {
+          if (!passed()) saved.completedStepIds.push(step.id);
+          practiceDrafts.delete(key);
+          saved.drafts[step.id] = editor.value;
+          saved.updatedAt = Date.now();
+          const nextIdx = nextStep(q, mode);
+          saved.finished = nextIdx === route.steps.length;
+          saveState();
+          updateGlobalSummary();
+          status.textContent = "✓ 已通过";
+          const buttons = el.codePracticeView.querySelectorAll(".steps .btn");
+          buttons[index].classList.add("complete");
+          buttons[index].textContent = `✓${index + 1}`;
+          buttons[index].setAttribute("aria-label", step.title + "，已通过");
+          if (!saved.finished) {
+            buttons[nextIdx].setAttribute("aria-disabled", "false");
+            buttons[nextIdx].textContent = String(nextIdx + 1);
+          }
+          updatePreview();
+        }
+        showChecks(result);
+        feedback.scrollIntoView({ block: "nearest" });
+      }
+      if (passed() && !practiceDrafts.has(key)) {
+        showChecks(diagnose(step, editor.value));
+        status.textContent = "✓ 已通过";
+      } else if (passed()) status.textContent = "重练中 · 通过后替换";
+      else if (editor.value) status.textContent = "已恢复草稿";
+      el.codePracticeView.querySelector('[data-act="submit"]').onclick = submit;
+    }
+
+    function doneMarkup(source) {
+      const { q, mode } = work;
+      const route = q.modes[mode], saved = appState.codeProgress[q.id].modes[mode];
+      return `<div class="card stack">
+        <h2 class="ok">✓ 恭喜通关《${escapeHtml(q.title)}》（${modeNames[mode]}版）</h2>
+        <div class="control-row">
+          <button class="btn" data-act="program" data-value="mine" aria-pressed="true">我拼出来的完整程序</button>
+          <button class="btn" data-act="program" data-value="reference" aria-pressed="false">教材 / 讲义参考完整版</button>
+          <button class="btn" data-act="copy">复制当前代码</button>
+        </div>
+        <pre class="codeblock" id="mine">${escapeHtml(assemble(route, saved))}</pre>
+        <pre class="codeblock hidden" id="reference">${escapeHtml(route.fullReferenceCode)}</pre>
+        ${source}<h3>高频易错点</h3><ul class="notes">${route.pitfalls.map(tip => `<li>${formatInlineText(tip)}</li>`).join("")}</ul>
+        <div class="control-row">
+          <button class="btn" data-act="review">回看 / 重练本路线</button>
+          <button class="btn" data-act="shuffle">重排温习</button>
+          <button class="btn" data-act="other">挑战另一种写法：${mode === "std" ? "直接操作寄存器" : "固件库函数"}</button>
+          <button class="btn btn-primary" data-act="nextQuestion">下一道代码题 →</button>
+          <button class="btn" data-act="hub">返回代码题列表</button>
+        </div>
+      </div>`;
+    }
+
+    async function copyProgram() {
+      const block = el.codePracticeView.querySelector("pre.codeblock:not(.hidden)");
+      try {
+        await navigator.clipboard.writeText(block.textContent);
+        showToast("完整程序已复制", false, 2000);
+      } catch {
+        window.getSelection().selectAllChildren(block);
+        showToast("浏览器未允许直接复制，已选中代码，请手动复制。", false, 4000);
+      }
+    }
+
+    el.codeView.addEventListener("change", event => {
+      const { filter } = event.target.dataset;
+      if (filter) {
+        codeFilters[filter] = event.target.value;
+        renderHub();
+      }
+    });
+    el.codeView.addEventListener("dragstart", event => {
+      const row = event.target.closest(".flow-row");
+      if (!row) return;
+      work.dragging = Number(row.dataset.index);
+      event.dataTransfer.setData("text/plain", row.dataset.index);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    el.codeView.addEventListener("dragover", event => {
+      if (event.target.closest(".flow-row") && work.dragging != null) event.preventDefault();
+    });
+    el.codeView.addEventListener("drop", event => {
+      const row = event.target.closest(".flow-row");
+      if (!row || work.dragging == null) return;
+      event.preventDefault();
+      moveFlow(work.dragging, Number(row.dataset.index));
+      work.dragging = null;
+    });
+    el.codeView.addEventListener("dragend", () => { if (work) work.dragging = null; });
+
+    el.codeView.addEventListener("click", event => {
+      const button = event.target.closest("[data-act]");
+      if (!button) return;
+      const { act, value } = button.dataset;
+      if (draftTimer) saveState();
+      switch (act) {
+        case "all":
+          Object.assign(codeFilters, { category: "", chapter: "", status: "" });
+          return renderHub();
+        case "filter":
+          codeFilters.category = value;
+          return renderHub();
+        case "open": return openCode(bank.find(q => q.id === value));
+        case "hub":
+          work = null;
+          renderCode();
+          return el.codeHubView.scrollIntoView({ block: "start" });
+        case "hints":
+          hintsOpen = !hintsOpen;
+          writeLocal();
+          toggleHints();
+          return;
+        case "up": case "down": case "swap": {
+          const i = Number(button.closest(".flow-row").dataset.index);
+          if (act !== "swap") return moveFlow(i, i + (act === "up" ? -1 : 1));
+          if (work.selected !== -1) return moveFlow(work.selected, i, true);
+          work.selected = i;
+          button.setAttribute("aria-pressed", "true");
+          return;
+        }
+        case "shuffle": return shuffleFlow();
+        case "checkFlow": return checkFlow();
+        case "mode": return setStage("mode");
+        case "choose": return selectMode(value);
+        case "other": return selectMode(work.mode === "std" ? "reg" : "std");
+        case "review": return selectMode(work.mode, true);
+        case "step": case "next": {
+          const index = act === "next" ? work.index + 1 : Number(value);
+          const unlocked = nextStep(work.q, work.mode);
+          if (index > unlocked) return showToast(`请先完成第 ${unlocked + 1} 步并校验通过，再解锁下一步哦。`, false, 2800);
+          if (index === work.q.modes[work.mode].steps.length) return setStage("done");
+          work.index = index;
+          return setStage("write");
+        }
+        case "clear": case "fill": case "frame": {
+          const editor = document.getElementById("codeEditor");
+          const { q, mode, index } = work;
+          const steps = q.modes[mode].steps;
+          if (act === "frame") {
+            const prev = steps[index - 1];
+            const code = appState.codeProgress[q.id].modes[mode].drafts[prev.id] || prev.referenceCode;
+            editor.value = "// 上一步（已在程序中，无需重复执行）\n// " + code.replace(/\n/g, "\n// ") + "\n" + editor.value;
+          } else editor.value = act === "clear" ? "" : steps[index].referenceCode;
+          editor.oninput();
+          editor.focus();
+          return;
+        }
+        case "program":
+          for (const tab of el.codePracticeView.querySelectorAll('[data-act="program"]')) {
+            tab.setAttribute("aria-pressed", String(tab === button));
+            document.getElementById(tab.dataset.value).classList.toggle("hidden", tab !== button);
+          }
+          return;
+        case "copy": return copyProgram();
+        case "nextQuestion": return openCode(bank[(bank.indexOf(work.q) + 1) % bank.length]);
+      }
+    });
+
     function openStatsModal() {
+      const coding = appState.activeSet === "code";
+      el.statsTitle.textContent = coding ? "代码题进度概览" : "各章薄弱点统计";
+      el.codeStats.classList.toggle("hidden", !coding);
+      el.choiceStats.classList.toggle("hidden", coding);
+      if (coding) {
+        el.restoreHiddenBtn.classList.add("hidden");
+        el.tagSummary.textContent = codeSummary();
+        el.codeStats.innerHTML = bank.map(q => `<div class="review-item spread">
+          <strong>${q.id} · ${escapeHtml(q.title)}</strong>${routeBadges(q)}</div>`).join("");
+        if (!el.statsModal.open) el.statsModal.showModal();
+        return;
+      }
       const wrongSet = new Set(progress.wrongIds);
       const hiddenSet = new Set(progress.hiddenIds);
       el.statsBody.innerHTML = "";
@@ -1937,7 +2793,7 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast("已导出两套题进度");
+      showToast("已导出三套题进度");
     }
 
     function validSetProgress(state) {
@@ -1954,7 +2810,13 @@
 
     function replaceProgress(ids, imported) {
       for (const id of ids) {
-        appState.sets[id] = imported ? imported.sets[id] : normalizeSet();
+        if (id === "code") {
+          appState.codeProgress = imported ? imported.codeProgress : {};
+          work = null;
+          practiceDrafts.clear();
+        } else {
+          appState.sets[id] = imported ? imported.sets[id] : normalizeSet();
+        }
         if (httpMode) pendingReplace.set(id, changeVersion + 1);
       }
       if (imported) reconcileAll();
@@ -1965,15 +2827,16 @@
     function importProgressFromText(rawText) {
       const parsed = JSON.parse(rawText);
       const candidate = object(parsed) && own(parsed, "state") ? parsed.state : parsed;
-      const isV3 = object(candidate) && own(candidate, "sets");
-      const source = isV3 ? candidate.sets : { set1: candidate };
-      if (!object(source) || !Object.keys(source).length || !Object.values(source).every(validSetProgress)) {
+      if (!object(candidate)) throw new Error("文件内容不是有效的刷题进度 JSON");
+      const source = own(candidate, "sets") ? candidate.sets : validSetProgress(candidate) ? { set1: candidate } : {};
+      if (!object(source) || own(source, "code") || !Object.values(source).every(validSetProgress)) {
         throw new Error("文件内容不是有效的刷题进度 JSON");
       }
       const imported = normalizeState(candidate);
       const ids = Object.keys(source).filter(id => knownSetIds.includes(id));
+      if (own(candidate, "codeProgress")) ids.push("code");
       if (!ids.length) throw new Error("备份没有可导入的套题进度");
-      const names = ids.map(id => (sets.find(set => set.id === id) || { name: id }).name).join("、");
+      const names = ids.map(id => (groups.find(set => set.id === id) || { name: id }).name).join("、");
 
       ask("导入进度", "此备份包含「" + names + "」。可合并双方记录，或覆盖这些套题的现有记录。",
         "覆盖这些套题", () => {
@@ -1981,7 +2844,10 @@
           replaceProgress(ids, imported);
           showToast("已覆盖备份所含套题的进度");
         }, () => {
-          for (const id of ids) appState.sets[id] = mergeSet(appState.sets[id], imported.sets[id]);
+          for (const id of ids) {
+            if (id === "code") appState.codeProgress = mergeCodeProgress(appState.codeProgress, imported.codeProgress);
+            else appState.sets[id] = mergeSet(appState.sets[id], imported.sets[id]);
+          }
           appState.hideBlankOptions ||= imported.hideBlankOptions;
           reconcileAll();
           saveState();
@@ -2000,12 +2866,12 @@
       if (!mutatingQuestion && remoteError) pullProgress({ keepServer: remoteError.code === "SHRINK_GUARD" });
     });
     el.overwriteSyncBtn.addEventListener("click", () => {
-      const ids = remoteError && Array.isArray(remoteError.setIds) ? remoteError.setIds.filter(id => own(appState.sets, id)) : [];
+      const ids = remoteError && Array.isArray(remoteError.setIds) ? remoteError.setIds.filter(id => own(groupLabels, id)) : [];
       if (!ids.length) {
         showToast("请先重新拉取存档，再确认需要覆盖的套题。");
         return;
       }
-      const names = ids.map(id => (sets.find(set => set.id === id) || { name: id }).name).join("、");
+      const names = ids.map(id => (groups.find(set => set.id === id) || { name: id }).name).join("、");
       ask("确认覆盖服务端存档", "以本地记录覆盖「" + names + "」？这些套题在服务端保留的额外记录将被移除。",
         "确认覆盖", () => {
           ids.forEach(id => pendingReplace.set(id, changeVersion + 1));
@@ -2052,8 +2918,14 @@
       roundAnswers.filter(answer => !answer.isCorrect).map(answer => answer.q)
     ));
 
+    el.toolsToggle.addEventListener("click", () => {
+      el.toolsToggle.setAttribute("aria-expanded", String(el.tools.classList.toggle("expanded")));
+    });
     el.openStatsBtn.addEventListener("click", openStatsModal);
     el.closeStatsBtn.addEventListener("click", () => el.statsModal.close());
+    el.statsModal.addEventListener("click", e => {
+      if (e.target === el.statsModal) el.statsModal.close();
+    });
     el.restoreHiddenBtn.addEventListener("click", () => {
       if (!ready || mutatingQuestion) return;
       progress.hiddenIds = [];
@@ -2082,16 +2954,17 @@
 
     el.resetProgressBtn.addEventListener("click", () => {
       const { id, name } = quizSet;
-      ask("重置当前套题", "确定清空「" + name + "」的答题记录、错题、收藏、本地屏蔽和练习会话？",
+      ask("重置当前套题", id === "code" ? "确定清空代码题的排序记录、两条路线的草稿和通关进度？" :
+        "确定清空「" + name + "」的答题记录、错题、收藏、本地屏蔽和练习会话？",
         "确认重置当前套题", () => replaceProgress([id]));
     });
     el.resetAllBtn.addEventListener("click", () => {
-      ask("重置全部套题", "确定清空全部套题的答题记录、错题、收藏、本地屏蔽和练习会话？",
-        "确认重置全部套题", () => replaceProgress(Object.keys(appState.sets)));
+      ask("重置全部套题", "确定清空全部套题的答题记录、错题、收藏、本地屏蔽、练习会话及代码草稿和通关进度？",
+        "确认重置全部套题", () => replaceProgress([...knownSetIds, "code"]));
     });
 
     document.addEventListener("keydown", e => {
-      if (el.statsModal.open || el.actionDialog.open || mutatingQuestion ||
+      if (appState.activeSet === "code" || el.statsModal.open || el.actionDialog.open || mutatingQuestion ||
           !currentDraw || el.questionView.classList.contains("hidden") ||
           e.defaultPrevented || e.isComposing || e.target.closest?.("input, select, textarea, [contenteditable]") ||
           e.ctrlKey || e.altKey || e.metaKey) return;
@@ -2132,7 +3005,6 @@
       if (httpMode) await pullProgress();
       ready = true;
       controls.forEach(button => { button.disabled = false; });
-      el.practiceControls.classList.remove("hidden");
       renderActiveSet();
       updateSaveIndicator();
     }

@@ -96,7 +96,9 @@ class QuizHandler(BaseHTTPRequestHandler):
     def _get(self, path: str) -> None:
         if path in {"/", "/stm32_quiz.html"}:
             try:
-                raw = build_quiz.OUT_HTML.read_bytes()
+                # A delete/restore rebuild writes the generated page under this same lock.
+                with build_quiz._MUTATION_LOCK:
+                    raw = build_quiz.OUT_HTML.read_bytes()
             except FileNotFoundError:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "stm32_quiz.html 不存在"})
                 return
@@ -110,9 +112,13 @@ class QuizHandler(BaseHTTPRequestHandler):
 
         if path == "/api/health":
             sets = build_quiz.get_set_stats()
+            code_bank, errors = build_quiz.load_code_bank(check_source=False)
+            if errors:
+                raise ValueError(errors[0])
             self._send_json(HTTPStatus.OK, {
                 "ok": True, "mode": "sync", "version": VERSION, "sets": sets,
                 "total": sum(item["total"] for item in sets),
+                "codeTotal": len(code_bank),
             })
             return
 
@@ -157,11 +163,18 @@ class QuizHandler(BaseHTTPRequestHandler):
         state = payload.get("state", payload)
         if not isinstance(state, dict):
             raise ValueError("缺少有效的进度对象")
+        has_code = "codeProgress" in state
+        active = state.get("activeSet", "set1")
+        if not isinstance(active, str) or active not in build_quiz.PROGRESS_IDS:
+            raise ValueError("未知活动套题")
         legacy = "sets" not in state
         if not legacy:
-            if not isinstance(state["sets"], dict) or not state["sets"] or not all(isinstance(item, dict) for item in state["sets"].values()):
+            sets = state["sets"]
+            if not isinstance(sets, dict) or (not sets and not has_code) or not all(isinstance(item, dict) for item in sets.values()):
                 raise ValueError("套题进度必须是对象")
-        elif not SET_PROGRESS_FIELDS.intersection(state):
+            if "code" in sets:
+                raise ValueError("请将代码题进度放在 state.codeProgress 中")
+        elif not has_code and not SET_PROGRESS_FIELDS.intersection(state):
             raise ValueError("缺少有效的进度对象")
 
         for item in [state] if legacy else state["sets"].values():
@@ -190,10 +203,16 @@ class QuizHandler(BaseHTTPRequestHandler):
         allow_shrink = payload.get("allowShrink", False)
         if not isinstance(allow_shrink, bool):
             raise ValueError("allowShrink 必须是布尔值")
-        supplied_sets = {"set1"} if legacy else state["sets"].keys()
+        supplied_sets = set(state.get("sets", {}))
+        if legacy and SET_PROGRESS_FIELDS.intersection(state):
+            supplied_sets.add("set1")
+        if has_code:
+            supplied_sets.add("code")
         replace_sets = payload.get("replaceSets")
         if replace_sets is not None and (
-            not isinstance(replace_sets, list) or not all(isinstance(sid, str) and sid in supplied_sets for sid in replace_sets)
+            not isinstance(replace_sets, list) or not all(
+                isinstance(sid, str) and sid in supplied_sets and sid in build_quiz.PROGRESS_IDS for sid in replace_sets
+            )
         ):
             raise ValueError("replaceSets 必须包含有效的套题 ID")
 
@@ -203,11 +222,21 @@ class QuizHandler(BaseHTTPRequestHandler):
             old_sets = existing["sets"] if existing else {}
             # A partial backup cannot clear a set it does not describe.
             normalized["sets"].update({sid: item for sid, item in old_sets.items() if sid not in supplied_sets})
+            if existing and not has_code:
+                normalized["codeProgress"] = existing["codeProgress"]
+            allowed = set()
+            if allow_shrink:
+                allowed = supplied_sets if replace_sets is None else set(replace_sets)
             shrink_sets = [
                 sid for sid, progress in old_sets.items()
                 if progress["attempted"].keys() - normalized["sets"][sid]["attempted"].keys()
-                and (not allow_shrink or (replace_sets is not None and sid not in replace_sets))
+                and sid not in allowed
             ]
+            if existing and "code" not in allowed:
+                if build_quiz._has_code_shrink(existing, normalized):
+                    shrink_sets.append("code")
+                elif allow_shrink:
+                    normalized["codeProgress"] = build_quiz._merge_code_progress(existing["codeProgress"], normalized["codeProgress"])
             if shrink_sets:
                 status = HTTPStatus.CONFLICT
                 result = {"ok": False, "code": "SHRINK_GUARD", "setIds": shrink_sets,
