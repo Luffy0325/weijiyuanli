@@ -516,6 +516,8 @@
       font-size: 0.8rem;
       color: var(--text-muted);
     }
+    .card-footer .control-row, .code-toolbar [data-act="hints"] { margin-left: auto; }
+    .question-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 
     /* Summary / Empty */
     .summary-header {
@@ -878,6 +880,13 @@
     @media (max-width: 640px) {
       #syncModeBadge { font-size: 0.75rem; padding-inline: 6px; }
       .card { padding: 16px; }
+      .code-toolbar .question-nav { order: 1; }
+      .question-nav, .card-footer .control-row, .editor + .control-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+      }
+      .editor + .control-row .spacer { display: none; }
       .q-progress { margin-left: 0; width: 100%; }
       .stats-table th:nth-child(4), .stats-table td:nth-child(4) { display: none; }
     }
@@ -1031,8 +1040,9 @@
       </div>
 
       <div class="card-footer">
-        <span class="shortcut-hint">快捷键：数字键 1-4 或 A-D 作答 · Enter / Space 下一题</span>
-        <div style="display:flex;gap:8px;">
+        <span class="shortcut-hint">快捷键：数字键 1-4 或 A-D 作答 · ← 上一题 · Enter / Space / → 下一题</span>
+        <div class="control-row">
+          <button class="btn" id="prevBtn" type="button">← 上一题</button>
           <button class="btn btn-primary hidden" id="nextBtn" type="button">下一题</button>
         </div>
       </div>
@@ -1045,6 +1055,7 @@
         <div id="summaryDetail" style="color:var(--text-muted);font-size:0.92rem;"></div>
       </div>
       <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:18px;">
+        <button class="btn" id="summaryPrevBtn" type="button">← 回到上一题</button>
         <button class="btn btn-primary" id="summaryRetryAllBtn" type="button">按当前条件再来一轮</button>
         <button class="btn hidden" id="summaryRetryWrongBtn" type="button">专练本轮错题</button>
       </div>
@@ -1259,6 +1270,7 @@
     let roundQueue = [];
     let roundIndex = 0;
     let roundAnswers = [];
+    const roundDraws = new Map();
     let currentDraw = null;
     let hasRound = false;
     let action = null;
@@ -1278,8 +1290,8 @@
       "importFileInput", "resetProgressBtn", "resetAllBtn", "questionView", "summaryView", "emptyView",
       "emptyMsg", "resetFiltersBtn", "qId", "qSet", "qChap", "qTags", "starBtn", "deleteBtn", "qProgress",
       "qStem", "blankCover", "revealOptionsBtn", "optionsWrap", "explainBox", "resultBadge", "wrongAddedBadge",
-      "wrongRemovedWrap", "keepWrongBtn", "correctAnswerText", "sourceText", "explainText", "nextBtn",
-      "summaryScore", "summaryDetail", "summaryRetryAllBtn", "summaryRetryWrongBtn", "summaryWrongList",
+      "wrongRemovedWrap", "keepWrongBtn", "correctAnswerText", "sourceText", "explainText", "prevBtn", "nextBtn",
+      "summaryScore", "summaryDetail", "summaryPrevBtn", "summaryRetryAllBtn", "summaryRetryWrongBtn", "summaryWrongList",
       "statsModal", "restoreHiddenBtn", "closeStatsBtn", "statsBody", "toastBar", "toastText", "toastUndoBtn",
       "actionDialog", "actionTitle", "actionMessage", "mergeActionBtn", "confirmActionBtn"
     ].map(id => [id, document.getElementById(id)]));
@@ -1695,15 +1707,15 @@
         mode: el.modeSelect.value, shuffleOptions: el.shuffleToggle.checked
       };
       if (hasRound) {
-        Object.assign(session, {
-          queue: roundQueue.map(q => q.id), index: roundIndex,
-          answers: roundAnswers.map(({ q, ...answer }) => ({ id: q.id, ...answer })),
-          ...(currentDraw ? { draw: {
-            order: currentDraw.displayedOptions.map(opt => opt.origKey),
-            revealedByUser: currentDraw.revealedByUser,
-            wasInWrongBook: currentDraw.wasInWrongBook
-          } } : {})
-        });
+        session.queue = roundQueue.map(q => q.id);
+        session.index = roundIndex;
+        session.answers = roundAnswers.map(({ q, ...answer }) => ({ id: q.id, ...answer }));
+        if (currentDraw) session.draw = { ...roundDraws.get(currentDraw.q.id) };
+        // 回看时，前方已抽出但尚未作答的题也要能跨套题、刷新恢复。
+        const pending = new Map(roundDraws);
+        for (const { q } of roundAnswers) pending.delete(q.id);
+        if (currentDraw) pending.delete(currentDraw.q.id);
+        if (pending.size) session.pendingDraws = Object.fromEntries(pending);
       }
       if (comparable(previous) !== comparable(session)) {
         progress.session = { ...session, updatedAt: Date.now() };
@@ -1723,7 +1735,34 @@
       }
     }
 
+    function validOrder(order) {
+      return Array.isArray(order) && order.length === keys.length && keys.every(key => order.includes(key));
+    }
+
+    function restoreAnswer(q, answer, draw) {
+      const { chosenKey, correctKey, isCorrect } = answer;
+      let order = validOrder(draw?.order) ? draw.order : answer.order;
+      if (!validOrder(order)) {
+        // 旧存档只记了显示字母，先把正确选项放回原显示位置。
+        order = [...keys];
+        const target = keys.includes(correctKey) ? correctKey :
+          isCorrect ? chosenKey : keys.find(key => key !== chosenKey);
+        const from = order.indexOf(q.answer), to = keys.indexOf(target);
+        [order[from], order[to]] = [order[to], order[from]];
+      }
+      const restored = {
+        order,
+        revealedByUser: Boolean(draw?.revealedByUser ?? draw?.optionsRevealed ?? answer.revealedByUser),
+        wasInWrongBook: Boolean(draw?.wasInWrongBook ?? answer.wasInWrongBook)
+      };
+      roundDraws.set(q.id, restored);
+      const chosenOrigKey = order[keys.indexOf(chosenKey)];
+      return { q, ...restored, chosenKey, chosenOrigKey, correctKey: keys[order.indexOf(q.answer)],
+        isCorrect: chosenOrigKey === q.answer };
+    }
+
     function renderActiveSet() {
+      roundDraws.clear();
       const coding = appState.activeSet === "code";
       if (!coding) editorObserver?.disconnect();
       el.practiceControls.classList.toggle("hidden", coding);
@@ -1752,9 +1791,15 @@
         const index = Math.max(0, Math.min(session.queue.length, Math.trunc(Number(session.index) || 0)));
         roundQueue = session.queue.map(id => byId.get(id)).filter(Boolean);
         roundIndex = session.queue.slice(0, index).filter(id => byId.has(id)).length;
+        for (const [id, draw] of Object.entries(session.pendingDraws || {})) {
+          if (byId.has(id) && validOrder(draw?.order)) {
+            roundDraws.set(id, { order: draw.order, revealedByUser: !!draw.revealedByUser, wasInWrongBook: !!draw.wasInWrongBook });
+          }
+        }
         roundAnswers = (Array.isArray(session.answers) ? session.answers : [])
           .filter(answer => object(answer) && byId.has(answer.id) && keys.includes(answer.chosenKey))
-          .map(({ id, chosenKey, correctKey, isCorrect }) => ({ q: byId.get(id), chosenKey, correctKey, isCorrect }));
+          .map(answer => restoreAnswer(byId.get(answer.id), answer,
+            answer.id === session.queue[index] ? session.draw : null));
         hasRound = true;
         if (roundQueue.length) {
           showCurrentQuestion(session.queue[index] === (roundQueue[roundIndex] || {}).id ? session.draw : null);
@@ -1791,6 +1836,7 @@
 
     function startRound(explicitPool = null) {
       if (!ready || mutatingQuestion) return;
+      roundDraws.clear();
       roundAnswers = [];
       roundIndex = 0;
       hasRound = true;
@@ -1807,6 +1853,7 @@
 
     function showEmptyState() {
       currentDraw = null;
+      el.prevBtn.disabled = true;
       el.overview.classList.add("hidden");
       el.questionView.classList.add("hidden");
       el.summaryView.classList.add("hidden");
@@ -1828,22 +1875,24 @@
       el.questionView.classList.remove("hidden");
 
       const q = roundQueue[roundIndex];
-      const order = object(savedDraw) && savedDraw.order;
-      const savedOrder = Array.isArray(order) && order.length === keys.length && keys.every(key => order.includes(key));
-      const optionOrder = savedOrder ? order : (el.shuffleToggle.checked ? shuffleArray(keys) : keys);
+      const answer = roundAnswers.find(item => item.q.id === q.id);
+      const draw = savedDraw ?? roundDraws.get(q.id) ?? answer;
+      const optionOrder = validOrder(draw?.order) ? draw.order :
+        answer?.order ?? (el.shuffleToggle.checked ? shuffleArray(keys) : keys);
       const displayedOptions = optionOrder.map((origKey, idx) => ({
         displayKey: keys[idx], origKey, text: q.options[origKey]
       }));
-      const answer = savedOrder && roundAnswers.find(item => item.q.id === q.id);
-      const revealedByUser = Boolean(savedDraw && (savedDraw.revealedByUser ?? savedDraw.optionsRevealed));
+      const revealedByUser = Boolean(draw?.revealedByUser ?? draw?.optionsRevealed);
+      const wasInWrongBook = Boolean(draw?.wasInWrongBook ?? answer?.wasInWrongBook ?? progress.wrongIds.includes(q.id));
       const shouldCover = appState.hideBlankOptions && q.tags.includes("原填空");
       currentDraw = {
         q, displayedOptions, correctDisplayKey: displayedOptions.find(o => o.origKey === q.answer).displayKey,
         answered: Boolean(answer),
         revealedByUser,
         optionsRevealed: Boolean(answer) || revealedByUser || !shouldCover,
-        wasInWrongBook: savedOrder ? Boolean(savedDraw.wasInWrongBook) : progress.wrongIds.includes(q.id)
+        wasInWrongBook
       };
+      roundDraws.set(q.id, { order: optionOrder, revealedByUser, wasInWrongBook });
       renderQuestionCard();
       if (answer) showAnswerFeedback(answer.chosenKey);
     }
@@ -1898,6 +1947,7 @@
       });
 
       el.explainBox.classList.add("hidden");
+      el.prevBtn.disabled = mutatingQuestion || roundIndex <= 0;
       el.nextBtn.classList.add("hidden");
       el.wrongAddedBadge.classList.add("hidden");
       el.wrongRemovedWrap.classList.add("hidden");
@@ -1907,6 +1957,7 @@
       if (!currentDraw || currentDraw.optionsRevealed || mutatingQuestion) return;
       currentDraw.optionsRevealed = true;
       currentDraw.revealedByUser = true;
+      roundDraws.get(currentDraw.q.id).revealedByUser = true;
       el.blankCover.classList.add("hidden");
       el.optionsWrap.classList.remove("hidden");
       captureSession();
@@ -1917,7 +1968,7 @@
       if (!currentDraw || currentDraw.answered || !currentDraw.optionsRevealed || mutatingQuestion) return;
       currentDraw.answered = true;
 
-      const { q, correctDisplayKey, wasInWrongBook } = currentDraw;
+      const { q, displayedOptions, correctDisplayKey, wasInWrongBook, revealedByUser } = currentDraw;
       const isCorrect = chosenDisplayKey === correctDisplayKey;
 
       // Update persistent stats
@@ -1937,6 +1988,10 @@
 
       roundAnswers.push({
         q,
+        order: displayedOptions.map(opt => opt.origKey),
+        chosenOrigKey: displayedOptions.find(opt => opt.displayKey === chosenDisplayKey).origKey,
+        wasInWrongBook,
+        revealedByUser,
         chosenKey: chosenDisplayKey,
         correctKey: correctDisplayKey,
         isCorrect
@@ -2011,6 +2066,14 @@
       saveState();
     }
 
+    function goPrev() {
+      if (mutatingQuestion || !hasRound || roundIndex <= 0) return;
+      roundIndex -= 1;
+      showCurrentQuestion();
+      captureSession();
+      saveState();
+    }
+
     function goNext() {
       if (!currentDraw || !currentDraw.answered || mutatingQuestion) return;
       roundIndex += 1;
@@ -2024,6 +2087,7 @@
       el.questionView.classList.add("hidden");
       el.emptyView.classList.add("hidden");
       el.summaryView.classList.remove("hidden");
+      el.summaryPrevBtn.classList.toggle("hidden", !roundQueue.length);
 
       const total = roundAnswers.length;
       const correctCount = roundAnswers.filter(r => r.isCorrect).length;
@@ -2224,6 +2288,16 @@
       setStage("flow");
     }
 
+    function codeNavigation(q, full = false) {
+      const index = bank.indexOf(q);
+      const title = (target, label) => target
+        ? `title="${label}：${escapeHtml(target.id)} ${escapeHtml(target.title)}"` : "disabled";
+      return `<div class="question-nav" role="group" aria-label="切换代码题">
+        <button class="btn" data-act="prevQuestion" ${title(bank[index - 1], "上一题")}>← ${full ? "上一道代码题" : "上一题"}</button>
+        <button class="btn${full ? " btn-primary" : ""}" data-act="nextQuestion" ${title(bank[index + 1], "下一题")}>${full ? "下一道代码题" : "下一题"} →</button>
+      </div>`;
+    }
+
     function renderCode() {
       editorObserver?.disconnect();
       editorObserver = null;
@@ -2236,8 +2310,9 @@
       const guided = stage === "flow" || stage === "write";
       const step = stage === "write" && q.modes[mode].steps[index];
       const source = `<div class="source-box"><strong>讲义出处</strong> <code>notes/review/</code>${formatSource(q.source)}</div>`;
-      el.codePracticeView.innerHTML = `<div class="spread">
+      el.codePracticeView.innerHTML = `<div class="control-row code-toolbar">
         <button class="btn" data-act="hub">← 返回代码题列表</button>
+        ${codeNavigation(q)}
         ${guided ? '<button class="btn" data-act="hints" aria-controls="guidePanel"></button>' : ""}
       </div>
       <header class="card stack">
@@ -2439,6 +2514,7 @@
           <button class="btn btn-sm" data-act="clear">清空重填</button>
           ${index ? '<button class="btn btn-sm" data-act="frame">填入上一步框架</button>' : ""}
           <span class="spacer"></span>
+          ${index > 0 ? '<button class="btn btn-sm" data-act="prevStep">← 上一步</button>' : ""}
           <button class="btn btn-primary" data-act="submit">提交检查本步</button>
         </div>
         <div class="muted">Tab 缩进 · Ctrl + Enter 检查 · 仅核对本步关键写法，不执行程序。</div>
@@ -2571,7 +2647,9 @@
           <button class="btn" data-act="rewriteQuestion" data-value="${q.id}">重写本题</button>
           <button class="btn" data-act="shuffle">重排温习</button>
           <button class="btn" data-act="other">挑战另一种写法：${mode === "std" ? "直接操作寄存器" : "固件库函数"}</button>
-          <button class="btn btn-primary" data-act="nextQuestion">下一道代码题 →</button>
+        </div>
+        <div class="control-row">
+          ${codeNavigation(q, true)}
           <button class="btn" data-act="hub">返回代码题列表</button>
         </div>
       </div>`;
@@ -2652,8 +2730,9 @@
         case "choose": return selectMode(value);
         case "other": return selectMode(work.mode === "std" ? "reg" : "std");
         case "review": return selectMode(work.mode, true);
-        case "step": case "next": {
-          const index = act === "next" ? work.index + 1 : Number(value);
+        case "step": case "next": case "prevStep": {
+          const index = act === "step" ? Number(value) : work.index + (act === "next" ? 1 : -1);
+          if (index < 0) return;
           const unlocked = nextStep(work.q, work.mode);
           if (index > unlocked) return showToast(`请先完成第 ${unlocked + 1} 步并校验通过，再解锁下一步哦。`, false, 2800);
           if (index === work.q.modes[work.mode].steps.length) return setStage("done");
@@ -2680,7 +2759,12 @@
           }
           return;
         case "copy": return copyProgram();
-        case "nextQuestion": return openCode(bank[(bank.indexOf(work.q) + 1) % bank.length]);
+        case "prevQuestion": case "nextQuestion": {
+          const curIdx = bank.indexOf(work.q);
+          if (act === "prevQuestion" && curIdx > 0) return openCode(bank[curIdx - 1]);
+          if (act === "nextQuestion" && curIdx < bank.length - 1) return openCode(bank[curIdx + 1]);
+          return;
+        }
       }
     });
 
@@ -2770,15 +2854,17 @@
       mutatingQuestion = pending;
       for (const control of [
         el.deleteBtn, el.toastUndoBtn, el.chapterFilter, el.statusFilter, el.modeSelect, el.shuffleToggle,
-        el.newRoundBtn, el.startBtn, el.resetFiltersBtn, el.summaryRetryAllBtn, el.summaryRetryWrongBtn,
+        el.newRoundBtn, el.startBtn, el.resetFiltersBtn, el.summaryPrevBtn, el.summaryRetryAllBtn, el.summaryRetryWrongBtn,
         el.importProgressBtn, el.resetProgressBtn, el.resetAllBtn, el.openStatsBtn
       ]) control.disabled = pending;
+      el.prevBtn.disabled = pending || roundIndex <= 0;
       updateGlobalSummary();
       updateSaveIndicator();
     }
 
     function removeCurrentFromRound(q) {
       roundQueue.splice(roundIndex, 1);
+      roundDraws.delete(q.id);
       roundAnswers = roundAnswers.filter(answer => answer.q.id !== q.id);
       if (roundQueue.length) showCurrentQuestion();
       else showEmptyState();
@@ -2984,6 +3070,7 @@
       if (currentDraw && !currentDraw.answered && currentDraw.q.tags.includes("原填空")) {
         currentDraw.optionsRevealed = !appState.hideBlankOptions;
         currentDraw.revealedByUser = false;
+        roundDraws.get(currentDraw.q.id).revealedByUser = false;
         renderQuestionCard();
         captureSession();
       }
@@ -3000,7 +3087,10 @@
     el.deleteBtn.addEventListener("click", deleteOrHideCurrentQuestion);
     el.toastUndoBtn.addEventListener("click", undoLastDelete);
     el.keepWrongBtn.addEventListener("click", toggleKeepInWrongBook);
+    el.prevBtn.addEventListener("click", goPrev);
     el.nextBtn.addEventListener("click", goNext);
+    // 总结页的 roundIndex 正好等于 roundQueue.length。
+    el.summaryPrevBtn.addEventListener("click", goPrev);
     el.summaryRetryWrongBtn.addEventListener("click", () => startRound(
       roundAnswers.filter(answer => !answer.isCorrect).map(answer => answer.q)
     ));
@@ -3063,7 +3153,13 @@
         return;
       }
       const keyMap = { "1": "A", "2": "B", "3": "C", "4": "D", a: "A", b: "B", c: "C", d: "D" };
-      if (!currentDraw.optionsRevealed && advance) {
+      if (e.key === "ArrowLeft" && roundIndex > 0) {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key === "ArrowRight" && currentDraw.answered) {
+        e.preventDefault();
+        goNext();
+      } else if (!currentDraw.optionsRevealed && advance) {
         e.preventDefault();
         revealOptions();
       } else if (!currentDraw.answered && currentDraw.optionsRevealed && keyMap[e.key.toLowerCase()]) {
