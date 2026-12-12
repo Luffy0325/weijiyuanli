@@ -721,8 +721,11 @@
     .exercise.card, .mode-grid .card { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
     .exercise .control-row { gap: 6px; }
     .exercise h3 { font-size: 1.08rem; }
-    .exercise .btn { background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; border: 0; }
-    .exercise .btn:hover:not(:disabled) { background: var(--primary); color: white; }
+    .exercise [data-act="open"] { background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; border: 0; }
+    .exercise [data-act="open"]:hover { background: var(--primary); color: white; }
+    .card-actions { align-items: stretch; }
+    .card-actions .btn:first-child { flex: 1 1 auto; }
+    .card-actions .btn + .btn { padding-inline: 10px; }
     .exercise .routes, .mode-grid strong { margin-top: auto; padding-top: 6px; }
     .routes { display: flex; gap: 6px; flex-wrap: wrap; }
     .route { font-size: .76rem; border-radius: 6px; padding: 4px 6px; background: #eff2ef; color: var(--text-muted); }
@@ -830,13 +833,14 @@
     .input-wrap { display: grid; grid-template-columns: 42px minmax(0, 1fr); }
     #lines, #codeEditor {
       font: 15px/1.7 var(--mono);
-      height: 270px;
+      height: 340px;
+      min-height: 240px;
       padding: 14px 10px;
       margin: 0;
       border: none;
     }
     #lines { text-align: right; color: #94adae; overflow: hidden; user-select: none; background: #13252c; }
-    #codeEditor { color: #f2f8f6; background: transparent; width: 100%; resize: vertical; min-height: 160px; tab-size: 4; }
+    #codeEditor { color: #f2f8f6; background: transparent; width: 100%; resize: vertical; tab-size: 4; }
     #codeEditor::placeholder { color: #a4bdbd; }
     #codeEditor:focus { outline: 2px solid #87cfc3; outline-offset: -2px; }
     .checks { list-style: none; padding: 0; font-size: .9rem; }
@@ -1261,6 +1265,7 @@
     let work = null;
     let hintsOpen = stored.hintsOpen !== false;
     let draftTimer;
+    let editorObserver;
     const codeFilters = { category: "", chapter: "", status: "" };
     const practiceDrafts = new Map();
 
@@ -1720,6 +1725,7 @@
 
     function renderActiveSet() {
       const coding = appState.activeSet === "code";
+      if (!coding) editorObserver?.disconnect();
       el.practiceControls.classList.toggle("hidden", coding);
       el.codeView.classList.toggle("hidden", !coding);
       quizSet = groups.find(group => group.id === appState.activeSet);
@@ -2049,10 +2055,11 @@
       }
     }
 
+    const cToken = /'(?:\\[^\n]|[^'\\])*'|"(?:\\[^\n]|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+
     // Keep the two C spellings in sync with build_quiz.normalize_c_code_candidates.
     function normalizeCCodeCandidates(code) {
-      const clean = code.replace(/'(?:\\[^\n]|[^'\\])*'|"(?:\\[^\n]|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-        token => token.startsWith("/") ? " " : token)
+      const clean = code.replace(cToken, token => token.startsWith("/") ? " " : token)
         .replace(/[\p{White_Space}\x1c-\x1f]+/gu, " ").replace(/^ | $/g, "");
       const expr = /(?<![\p{L}\p{N}_.])(0[xX][\da-fA-F]+|\d+)[uUlL]* *(<<|-) *(0[xX][\da-fA-F]+|\d+)[uUlL]*(?![\p{L}\p{N}_.])/gu;
       const folded = clean.replace(expr, (text, left, op, right) => {
@@ -2064,6 +2071,19 @@
     }
 
     function diagnose(step, code) {
+      const stripped = code.replace(cToken, "").trim();
+      if (!stripped) return { passed: false, message: "请先输入本步代码后再提交检查。" };
+      let left = 0, right = 0, outOfOrder = false;
+      for (const ch of stripped) {
+        if (ch === "{") left++;
+        if (ch === "}") {
+          right++;
+          if (right > left) outOfOrder = true;
+        }
+      }
+      if (left !== right || outOfOrder) {
+        return { passed: false, message: `大括号 { 与 } 数量不匹配（当前 { 有 ${left} 个、} 有 ${right} 个），请检查函数或循环是否正确闭合。` };
+      }
       const candidates = normalizeCCodeCandidates(code);
       function matches(pattern) {
         const re = new RegExp(pattern);
@@ -2121,7 +2141,7 @@
         (!chapter || q.chapter === chapter) && (!status || codeStatus(q) === status));
       el.codeHubView.innerHTML = `<header class="card hub-intro stack">
         <div class="spread"><h2>代码编写</h2><strong>${codeSummary()}</strong></div>${meter(done, total)}
-        <div>先排流程顺序 → 选择固件库或寄存器 → 分步写代码。卡住时，展开引导提示看思路和写法。</div>
+        <div>从头文件 #include 到 while(1) 与中断函数，全手写分步完成 · 卡住时可随时展开右侧引导提示</div>
       </header>
       <div class="spread filters">
         <div role="group" aria-label="代码题来源" class="control-row">${Object.entries(categories).map(([id, label]) =>
@@ -2146,7 +2166,11 @@
           record?.flowPassed ? "继续选择写法" : "开始挑战";
         return `<article class="card exercise stack">
           ${questionMeta(q)}<h3>${escapeHtml(q.title)}</h3><div class="muted">${escapeHtml(q.summary)}</div>
-          ${routeBadges(q)}<button class="btn" data-act="open" data-value="${q.id}">${actionLabel} →</button>
+          ${routeBadges(q)}
+          <div class="control-row card-actions">
+            <button class="btn" data-act="open" data-value="${q.id}">${actionLabel} →</button>
+            ${record ? `<button class="btn" data-act="rewriteQuestion" data-value="${q.id}">重写</button>` : ""}
+          </div>
         </article>`;
       }).join("") || '<div class="card empty-state">没有符合条件的代码题。<button class="btn" data-act="all">清除筛选</button></div>'}</div>`;
       for (const select of el.codeHubView.querySelectorAll("select")) select.value = codeFilters[select.dataset.filter];
@@ -2158,6 +2182,32 @@
       if (!record?.flowPassed) return shuffleFlow();
       if (record.lastMode && codeStatus(q) !== "已通关") return selectMode(record.lastMode);
       setStage("mode");
+    }
+
+    function saveRewrite(draftPrefix) {
+      for (const key of practiceDrafts.keys()) {
+        if (key.startsWith(draftPrefix)) practiceDrafts.delete(key);
+      }
+      if (httpMode) pendingReplace.set("code", changeVersion + 1);
+      saveState();
+      updateGlobalSummary();
+    }
+
+    function rewriteQuestion(q) {
+      ask("重写本题", "确定清空《" + q.title + "》的流程排序、草稿和双路线通关记录，从第 ① 步重新开始吗？", "确认重写本题", () => {
+        delete appState.codeProgress[q.id];
+        saveRewrite(q.id + "/");
+        openCode(q);
+      });
+    }
+
+    function rewriteRoute(q, modeName) {
+      ask("重写本路线", "确定清空《" + q.title + "》" + modeNames[modeName] + "路线的代码草稿与已通过步骤，从第 1 步空白重写吗？（流程排序与另一条路线保留）", "确认重写本路线", () => {
+        const record = appState.codeProgress[q.id] ||= normalizeCodeProgress({ [q.id]: {} })[q.id];
+        record.modes[modeName] = { completedStepIds: [], drafts: {}, finished: false, updatedAt: Date.now() };
+        saveRewrite(q.id + "/" + modeName + "-");
+        selectMode(modeName);
+      });
     }
 
     function setStage(stage) {
@@ -2175,6 +2225,8 @@
     }
 
     function renderCode() {
+      editorObserver?.disconnect();
+      editorObserver = null;
       el.codeHubView.classList.toggle("hidden", !!work);
       el.codePracticeView.classList.toggle("hidden", !work);
       if (!work) return renderHub();
@@ -2275,18 +2327,31 @@
       document.getElementById("flowResult").scrollIntoView({ block: "nearest" });
     }
 
+    function hasRouteProgress(saved) {
+      return saved.finished || saved.completedStepIds.length > 0 || Object.values(saved.drafts).some(text => text.trim());
+    }
+
     function modeMarkup() {
       const { q } = work;
-      return `<div class="spread"><h3>选择编写方式</h3><button class="btn" data-act="shuffle">重排温习</button></div>
+      return `<div class="spread"><h3>选择编写方式</h3>
+          <div class="control-row">
+            <button class="btn" data-act="shuffle">重排温习</button>
+            <button class="btn" data-act="rewriteQuestion" data-value="${q.id}">重写本题</button>
+          </div>
+        </div>
         <div class="mode-grid">${modes.map(name => {
           const route = q.modes[name], saved = appState.codeProgress[q.id].modes[name];
           const count = route.steps.filter(s => saved.completedStepIds.includes(s.id)).length;
+          const started = hasRouteProgress(saved);
           return `<article class="card stack">
             <h3>${escapeHtml(route.label)}</h3><div>${escapeHtml(route.summary)}</div>
             <div class="muted">${escapeHtml(route.overviewTips)}</div>
             <strong>${saved.finished ? "✓ 已通关" : "已完成"} ${count} / ${route.steps.length} 步</strong>
             ${meter(count, route.steps.length)}
-            <button class="btn btn-primary" data-act="choose" data-value="${name}">${saved.finished ? "查看验收" : count ? "继续编写" : "选择" + modeNames[name]} →</button>
+            <div class="control-row card-actions">
+              <button class="btn btn-primary" data-act="choose" data-value="${name}">${saved.finished ? "查看验收" : started ? "继续编写" : "选择" + modeNames[name]} →</button>
+              ${started ? `<button class="btn" data-act="rewriteRoute" data-value="${name}">重写本路线</button>` : ""}
+            </div>
           </article>`;
         }).join("")}</div>`;
     }
@@ -2327,13 +2392,15 @@
         const step = route.steps[number - 1];
         const format = text => indent + text.replace(/\n/g, "\n" + indent);
         if (number - 1 === current) {
-          if (saved.completedStepIds.includes(step.id) && draft === (saved.drafts[step.id] ?? step.referenceCode)) {
+          if (saved.completedStepIds.includes(step.id) && draft === saved.drafts[step.id] && diagnose(step, draft).passed) {
             return `<mark class="passed-code">${escapeHtml(format("/* ✓ 已通过：" + step.title + " */\n" + draft))}</mark>`;
           }
           return `<mark>${escapeHtml(format("/* ✎ 当前正在编写：" + step.title + " */" + (draft ? "\n" + draft : "")))}</mark>`;
         }
-        if (preview && !saved.completedStepIds.includes(step.id)) return indent + "/* 🔒 待编写：第 " + number + " 步 */";
-        const code = format(saved.drafts[step.id] || step.referenceCode);
+        if (!saved.drafts[step.id] || (preview && !saved.completedStepIds.includes(step.id))) {
+          return indent + "/* 🔒 待编写：第 " + number + " 步 */";
+        }
+        const code = format(saved.drafts[step.id]);
         return preview ? `<span class="passed-code">${indent}/* ✓ 第 ${number} 步 */\n${escapeHtml(code)}</span>` : code;
       });
     }
@@ -2344,7 +2411,10 @@
       const unlocked = nextStep(q, mode);
       return `<div class="spread">
           <button class="btn btn-sm" data-act="mode">← ${modeNames[mode]} · 选择写法</button>
-          <button class="btn btn-sm" data-act="other">切换为${modeNames[mode === "std" ? "reg" : "std"]}</button>
+          <div class="control-row">
+            <button class="btn btn-sm" data-act="other">切换为${modeNames[mode === "std" ? "reg" : "std"]}</button>
+            <button class="btn btn-sm ${hasRouteProgress(saved) ? "" : "hidden"}" data-act="rewriteRoute" data-value="${mode}">重写本路线</button>
+          </div>
         </div>
         <div class="steps" aria-label="编写步骤">${route.steps.map((s, i) => {
           const passed = saved.completedStepIds.includes(s.id);
@@ -2354,7 +2424,7 @@
             ${passed ? "✓" : i > unlocked ? "🔒" : ""}${i + 1}</button>`;
         }).join("")}</div>
         <details class="preview" ${work.preview ? "open" : ""}>
-          <summary>完整程序上下文 · 定位第 ${index + 1} 步</summary><pre class="codeblock" id="previewCode"></pre>
+          <summary>完整程序组装预览（零预填）· 定位第 ${index + 1} 步</summary><pre class="codeblock" id="previewCode"></pre>
         </details>
         <h3 id="stepTitle">${escapeHtml(step.title)}</h3>
         <div>${formatInlineText(step.goal)}</div><div class="muted">${formatInlineText(step.contextNote)}</div>
@@ -2380,12 +2450,13 @@
       const route = q.modes[mode], saved = appState.codeProgress[q.id].modes[mode];
       const key = q.id + "/" + step.id;
       const editor = document.getElementById("codeEditor");
+      const rewrite = el.codePracticeView.querySelector('[data-act="rewriteRoute"]');
       const feedback = document.getElementById("diagnosis");
       const status = document.getElementById("draftStatus");
       const lines = document.getElementById("lines");
       const preview = document.getElementById("previewCode");
       const passed = () => saved.completedStepIds.includes(step.id);
-      editor.value = practiceDrafts.get(key) ?? saved.drafts[step.id] ?? (passed() ? step.referenceCode : "");
+      editor.value = practiceDrafts.get(key) ?? saved.drafts[step.id] ?? "";
       const updatePreview = () => {
         preview.innerHTML = assemble(route, saved, index, editor.value);
         lines.textContent = editor.value.split("\n").map((_, i) => i + 1).join("\n");
@@ -2393,10 +2464,20 @@
       };
       updatePreview();
       preview.parentElement.ontoggle = () => {
+        if (!work || !preview.isConnected) return;
         work.preview = preview.parentElement.open;
         if (work.preview) preview.scrollTop = preview.querySelector("mark").offsetTop - preview.clientHeight / 3;
       };
       editor.onscroll = () => { lines.scrollTop = editor.scrollTop; };
+      if (typeof ResizeObserver !== "undefined") {
+        editorObserver = new ResizeObserver(() => {
+          lines.style.height = editor.offsetHeight + "px";
+          // 横向滚动条会缩短可视区域，行号也要留出同样的空间。
+          lines.style.borderBottom = (editor.offsetHeight - editor.clientHeight) + "px solid transparent";
+          lines.scrollTop = editor.scrollTop;
+        });
+        editorObserver.observe(editor);
+      }
       editor.oninput = () => {
         feedback.replaceChildren();
         updatePreview();
@@ -2407,6 +2488,7 @@
           return;
         }
         saved.drafts[step.id] = editor.value;
+        rewrite.classList.toggle("hidden", !hasRouteProgress(saved));
         saved.updatedAt = Date.now();
         clearTimeout(draftTimer);
         status.textContent = "保存中…";
@@ -2444,7 +2526,7 @@
           saved.drafts[step.id] = editor.value;
           saved.updatedAt = Date.now();
           const nextIdx = nextStep(q, mode);
-          saved.finished = nextIdx === route.steps.length;
+          saved.finished ||= nextIdx === route.steps.length;
           saveState();
           updateGlobalSummary();
           status.textContent = "✓ 已通过";
@@ -2452,7 +2534,7 @@
           buttons[index].classList.add("complete");
           buttons[index].textContent = `✓${index + 1}`;
           buttons[index].setAttribute("aria-label", step.title + "，已通过");
-          if (!saved.finished) {
+          if (nextIdx < route.steps.length) {
             buttons[nextIdx].setAttribute("aria-disabled", "false");
             buttons[nextIdx].textContent = String(nextIdx + 1);
           }
@@ -2462,8 +2544,9 @@
         feedback.scrollIntoView({ block: "nearest" });
       }
       if (passed() && !practiceDrafts.has(key)) {
-        showChecks(diagnose(step, editor.value));
-        status.textContent = "✓ 已通过";
+        const result = diagnose(step, editor.value);
+        showChecks(result);
+        status.textContent = result.passed ? "✓ 已通过" : "旧版已通过 · 请按当前要求重新检查";
       } else if (passed()) status.textContent = "重练中 · 通过后替换";
       else if (editor.value) status.textContent = "已恢复草稿";
       el.codePracticeView.querySelector('[data-act="submit"]').onclick = submit;
@@ -2483,7 +2566,9 @@
         <pre class="codeblock hidden" id="reference">${escapeHtml(route.fullReferenceCode)}</pre>
         ${source}<h3>高频易错点</h3><ul class="notes">${route.pitfalls.map(tip => `<li>${formatInlineText(tip)}</li>`).join("")}</ul>
         <div class="control-row">
-          <button class="btn" data-act="review">回看 / 重练本路线</button>
+          <button class="btn btn-primary" data-act="rewriteRoute" data-value="${mode}">重写本路线</button>
+          <button class="btn" data-act="review">查看 / 重练本路线</button>
+          <button class="btn" data-act="rewriteQuestion" data-value="${q.id}">重写本题</button>
           <button class="btn" data-act="shuffle">重排温习</button>
           <button class="btn" data-act="other">挑战另一种写法：${mode === "std" ? "直接操作寄存器" : "固件库函数"}</button>
           <button class="btn btn-primary" data-act="nextQuestion">下一道代码题 →</button>
@@ -2542,6 +2627,8 @@
           codeFilters.category = value;
           return renderHub();
         case "open": return openCode(bank.find(q => q.id === value));
+        case "rewriteQuestion": return rewriteQuestion(bank.find(q => q.id === value));
+        case "rewriteRoute": return rewriteRoute(work.q, value);
         case "hub":
           work = null;
           renderCode();

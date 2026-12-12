@@ -532,8 +532,22 @@ def _array(obj, key, minimum=1, strings=False):
     return items
 
 
+def _check_c_braces(code: str) -> None:
+    depth = 0
+    for ch in _C_TOKEN.sub("", code):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("referenceCode 大括号不平衡，多出右大括号")
+    if depth:
+        raise ValueError("referenceCode 大括号不平衡，缺少右大括号")
+
+
 def _check_code_step(step, mode):
     _require_text(step, "id title goal contextNote placeholder guideHint referenceCode passExplain")
+    _check_c_braces(step["referenceCode"])
     hint = step.get("codeHint")
     _require_text(hint, "summary")
     for item in _array(hint, "items"):
@@ -593,7 +607,10 @@ def _validate_code_question(q, check_source):
         steps = _array(route, "steps")
         template = route["fileTemplate"]
         markers = [f"/* __STEP_{i}__ */" for i in range(1, len(steps) + 1)]
-        if re.findall(r"/\* __STEP_[0-9]+__ \*/", template) != markers or template.count("__STEP_") != len(steps):
+        marker_pattern = r"/\* __STEP_[0-9]+__ \*/"
+        if re.sub(marker_pattern, "", template).strip():
+            raise ValueError(f"{mode} fileTemplate 不允许预填非占位代码")
+        if re.findall(marker_pattern, template) != markers:
             raise ValueError(f"{mode} 占位符必须和 steps 一一对应")
         for i, (marker, step) in enumerate(zip(markers, steps), 1):
             try:
