@@ -402,6 +402,17 @@
       gap: 10px;
     }
 
+    .options.options-tf {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .options-tf .opt-btn {
+      align-items: center;
+      justify-content: center;
+    }
+
     .opt-btn {
       width: 100%;
       text-align: left;
@@ -860,7 +871,7 @@
       .sidebar.card { position: static; max-height: none; padding: 12px; gap: 8px; }
       .brand { padding: 0; }
       .brand > div { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
-      .set-switcher { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .set-switcher { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
       .set-switcher .set-choice { padding: 8px 6px; text-align: center; }
       .set-choice small { display: none; }
       .nav-line { flex-direction: column; gap: 1px; }
@@ -1040,7 +1051,7 @@
       </div>
 
       <div class="card-footer">
-        <span class="shortcut-hint">快捷键：数字键 1-4 或 A-D 作答 · ← 上一题 · Enter / Space / → 下一题</span>
+        <span class="shortcut-hint" id="shortcutHint"></span>
         <div class="control-row">
           <button class="btn" id="prevBtn" type="button">← 上一题</button>
           <button class="btn btn-primary hidden" id="nextBtn" type="button">下一题</button>
@@ -1130,14 +1141,18 @@
       chapters: data.chapters || [], questions: data.questions || []
     }];
     const defaultSet = sets.find(set => set.id === (data.meta || {}).defaultSet) || sets[0];
-    const knownSetIds = [...new Set(["set1", "set2", ...sets.map(set => set.id)])];
+    const knownSetIds = [...new Set(["set1", "set2", "set3", ...sets.map(set => set.id)])];
     const bank = data.codeBank || [];
     const codeSet = { id: "code", name: "代码编写 · 分步引导" };
     const groups = [...sets, codeSet];
-    const groupLabels = { set1: "进阶题", set2: "基础题", code: "代码题" };
+    const groupLabels = { set1: "进阶题", set2: "基础题", set3: "判断题", code: "代码题" };
     const modeNames = { std: "固件库", reg: "寄存器" };
     const modes = Object.keys(modeNames);
     const keys = ["A", "B", "C", "D"];
+    const tfKeys = ["T", "F"];
+    const questionKeys = q => q && q.type === "tf" ? tfKeys : keys;
+    const optionBadge = key => key === "T" ? "✓" : key === "F" ? "✗" : key;
+    const isTfSet = () => quizSet && quizSet.type === "tf";
     const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
     const union = (a, b) => [...new Set([...a, ...b])];
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -1289,7 +1304,7 @@
       "shuffleToggle", "newRoundBtn", "openStatsBtn", "exportProgressBtn", "importProgressBtn",
       "importFileInput", "resetProgressBtn", "resetAllBtn", "questionView", "summaryView", "emptyView",
       "emptyMsg", "resetFiltersBtn", "qId", "qSet", "qChap", "qTags", "starBtn", "deleteBtn", "qProgress",
-      "qStem", "blankCover", "revealOptionsBtn", "optionsWrap", "explainBox", "resultBadge", "wrongAddedBadge",
+      "qStem", "blankCover", "revealOptionsBtn", "optionsWrap", "shortcutHint", "explainBox", "resultBadge", "wrongAddedBadge",
       "wrongRemovedWrap", "keepWrongBtn", "correctAnswerText", "sourceText", "explainText", "prevBtn", "nextBtn",
       "summaryScore", "summaryDetail", "summaryPrevBtn", "summaryRetryAllBtn", "summaryRetryWrongBtn", "summaryWrongList",
       "statsModal", "restoreHiddenBtn", "closeStatsBtn", "statsBody", "toastBar", "toastText", "toastUndoBtn",
@@ -1432,7 +1447,7 @@
       try {
         if (!syncMode) {
           const health = await requestJSON("/api/health", options);
-          if (health.mode !== "sync" || health.version !== 3) throw new Error("当前服务不支持双套题同步");
+          if (health.mode !== "sync" || health.version !== 3) throw new Error("当前服务不支持多套题同步");
           syncMode = true;
         }
         const saved = await requestJSON("/api/progress", options);
@@ -1682,6 +1697,10 @@
     }
 
     function initFilters(session = {}) {
+      const tf = isTfSet();
+      el.hideBlankToggle.closest(".toggle-label").classList.toggle("hidden", tf);
+      el.shuffleToggle.closest(".toggle-label").classList.toggle("hidden", tf);
+      el.statusFilter.querySelector('option[value="BLANK"]').hidden = tf;
       const chapter = session.chapter || "ALL";
       el.chapterFilter.innerHTML = '<option value="ALL">全部章节</option>';
       quizSet.chapters.forEach(ch => {
@@ -1691,7 +1710,7 @@
         el.chapterFilter.appendChild(opt);
       });
       el.chapterFilter.value = [...el.chapterFilter.options].some(o => o.value === chapter) ? chapter : "ALL";
-      el.statusFilter.value = [...el.statusFilter.options].some(o => o.value === session.status) ? session.status : "ALL";
+      el.statusFilter.value = [...el.statusFilter.options].some(o => !o.hidden && o.value === session.status) ? session.status : "ALL";
       el.modeSelect.value = [...el.modeSelect.options].some(o => o.value === session.mode) ? session.mode : "FREE";
       el.hideBlankToggle.checked = appState.hideBlankOptions;
       el.shuffleToggle.checked = session.shuffleOptions !== false;
@@ -1735,14 +1754,15 @@
       }
     }
 
-    function validOrder(order) {
-      return Array.isArray(order) && order.length === keys.length && keys.every(key => order.includes(key));
+    function validOrder(order, expectedKeys = keys) {
+      return Array.isArray(order) && order.length === expectedKeys.length && expectedKeys.every(key => order.includes(key));
     }
 
     function restoreAnswer(q, answer, draw) {
       const { chosenKey, correctKey, isCorrect } = answer;
-      let order = validOrder(draw?.order) ? draw.order : answer.order;
-      if (!validOrder(order)) {
+      const displayKeys = questionKeys(q);
+      let order = q.type === "tf" ? tfKeys : validOrder(draw?.order) ? draw.order : answer.order;
+      if (!validOrder(order, displayKeys)) {
         // 旧存档只记了显示字母，先把正确选项放回原显示位置。
         order = [...keys];
         const target = keys.includes(correctKey) ? correctKey :
@@ -1756,8 +1776,8 @@
         wasInWrongBook: Boolean(draw?.wasInWrongBook ?? answer.wasInWrongBook)
       };
       roundDraws.set(q.id, restored);
-      const chosenOrigKey = order[keys.indexOf(chosenKey)];
-      return { q, ...restored, chosenKey, chosenOrigKey, correctKey: keys[order.indexOf(q.answer)],
+      const chosenOrigKey = order[displayKeys.indexOf(chosenKey)];
+      return { q, ...restored, chosenKey, chosenOrigKey, correctKey: displayKeys[order.indexOf(q.answer)],
         isCorrect: chosenOrigKey === q.answer };
     }
 
@@ -1792,12 +1812,12 @@
         roundQueue = session.queue.map(id => byId.get(id)).filter(Boolean);
         roundIndex = session.queue.slice(0, index).filter(id => byId.has(id)).length;
         for (const [id, draw] of Object.entries(session.pendingDraws || {})) {
-          if (byId.has(id) && validOrder(draw?.order)) {
+          if (byId.has(id) && validOrder(draw?.order, questionKeys(byId.get(id)))) {
             roundDraws.set(id, { order: draw.order, revealedByUser: !!draw.revealedByUser, wasInWrongBook: !!draw.wasInWrongBook });
           }
         }
         roundAnswers = (Array.isArray(session.answers) ? session.answers : [])
-          .filter(answer => object(answer) && byId.has(answer.id) && keys.includes(answer.chosenKey))
+          .filter(answer => object(answer) && byId.has(answer.id) && questionKeys(byId.get(answer.id)).includes(answer.chosenKey))
           .map(answer => restoreAnswer(byId.get(answer.id), answer,
             answer.id === session.queue[index] ? session.draw : null));
         hasRound = true;
@@ -1877,14 +1897,15 @@
       const q = roundQueue[roundIndex];
       const answer = roundAnswers.find(item => item.q.id === q.id);
       const draw = savedDraw ?? roundDraws.get(q.id) ?? answer;
-      const optionOrder = validOrder(draw?.order) ? draw.order :
+      const displayKeys = questionKeys(q);
+      const optionOrder = q.type === "tf" ? tfKeys : validOrder(draw?.order) ? draw.order :
         answer?.order ?? (el.shuffleToggle.checked ? shuffleArray(keys) : keys);
       const displayedOptions = optionOrder.map((origKey, idx) => ({
-        displayKey: keys[idx], origKey, text: q.options[origKey]
+        displayKey: displayKeys[idx], origKey, text: q.options[origKey]
       }));
       const revealedByUser = Boolean(draw?.revealedByUser ?? draw?.optionsRevealed);
       const wasInWrongBook = Boolean(draw?.wasInWrongBook ?? answer?.wasInWrongBook ?? progress.wrongIds.includes(q.id));
-      const shouldCover = appState.hideBlankOptions && q.tags.includes("原填空");
+      const shouldCover = q.type !== "tf" && appState.hideBlankOptions && q.tags.includes("原填空");
       currentDraw = {
         q, displayedOptions, correctDisplayKey: displayedOptions.find(o => o.origKey === q.answer).displayKey,
         answered: Boolean(answer),
@@ -1934,6 +1955,10 @@
         el.optionsWrap.classList.remove("hidden");
       }
 
+      el.optionsWrap.classList.toggle("options-tf", q.type === "tf");
+      el.shortcutHint.textContent = q.type === "tf"
+        ? "快捷键：1 / T / Y 选正确，2 / F / N 选错误 · ← 上一题 · Enter / Space / → 下一题"
+        : "快捷键：数字键 1-4 或 A-D 作答 · ← 上一题 · Enter / Space / → 下一题";
       el.optionsWrap.innerHTML = "";
       displayedOptions.forEach(opt => {
         const btn = document.createElement("button");
@@ -1941,7 +1966,7 @@
         btn.className = "opt-btn";
         btn.dataset.key = opt.displayKey;
         btn.disabled = answered;
-        btn.innerHTML = `<span class="opt-key">${opt.displayKey}</span><span>${formatInlineText(opt.text)}</span>`;
+        btn.innerHTML = `<span class="opt-key">${optionBadge(opt.displayKey)}</span><span>${formatInlineText(opt.text)}</span>`;
         btn.addEventListener("click", () => submitAnswer(opt.displayKey));
         el.optionsWrap.appendChild(btn);
       });
@@ -2018,7 +2043,11 @@
         }
       });
 
-      el.resultBadge.textContent = isCorrect ? "✓ 回答正确" : `✗ 回答错误（你选了 ${chosenDisplayKey}）`;
+      if (q.type === "tf") {
+        el.resultBadge.textContent = isCorrect ? "✓ 判断正确" : `✗ 判断错误（你选了 ${chosenDisplayKey === "T" ? "正确" : "错误"}）`;
+      } else {
+        el.resultBadge.textContent = isCorrect ? "✓ 回答正确" : `✗ 回答错误（你选了 ${chosenDisplayKey}）`;
+      }
       el.resultBadge.className = "result-badge " + (isCorrect ? "ok" : "bad");
 
       el.wrongAddedBadge.classList.toggle("hidden", isCorrect);
@@ -2026,7 +2055,9 @@
       el.keepWrongBtn.textContent = progress.wrongIds.includes(q.id) ? "已保留（点此移出）" : "仍保留在错题本";
 
       const correctObj = displayedOptions.find(o => o.displayKey === correctDisplayKey);
-      el.correctAnswerText.innerHTML = `<strong>${correctDisplayKey}</strong> · ${formatInlineText(correctObj.text)}`;
+      el.correctAnswerText.innerHTML = q.type === "tf"
+        ? `<strong>${optionBadge(correctDisplayKey)} ${escapeHtml(correctObj.text)}</strong>`
+        : `<strong>${correctDisplayKey}</strong> · ${formatInlineText(correctObj.text)}`;
       el.sourceText.innerHTML = formatSource(q.source);
       el.explainText.innerHTML = renderRichMarkdown(q.explanation);
 
@@ -2966,7 +2997,7 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast("已导出三套题进度");
+      showToast("已导出全部题库进度");
     }
 
     function validSetProgress(state) {
@@ -3152,7 +3183,9 @@
         if (advance) e.preventDefault();
         return;
       }
-      const keyMap = { "1": "A", "2": "B", "3": "C", "4": "D", a: "A", b: "B", c: "C", d: "D" };
+      const keyMap = currentDraw.q.type === "tf"
+        ? { "1": "T", "2": "F", t: "T", f: "F", y: "T", n: "F" }
+        : { "1": "A", "2": "B", "3": "C", "4": "D", a: "A", b: "B", c: "C", d: "D" };
       if (e.key === "ArrowLeft" && roundIndex > 0) {
         e.preventDefault();
         goPrev();

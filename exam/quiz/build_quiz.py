@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate STM32 choice and coding exercises, build the quiz and persist progress."""
+"""Validate STM32 exercises, build the quiz and persist progress."""
 
 from __future__ import annotations
 
@@ -18,11 +18,13 @@ REVIEW_DIR = REPO_ROOT / "notes" / "review"
 
 BANK_DIR = QUIZ_DIR / "bank"
 BANK_BASIC_DIR = QUIZ_DIR / "bank_basic"
+BANK_TF_DIR = QUIZ_DIR / "bank_tf"
 CODE_BANK_DIR = QUIZ_DIR / "code_bank"
 TEMPLATE_PATH = QUIZ_DIR / "template.html"
 OUT_HTML = QUIZ_DIR / "stm32_quiz.html"
 OUT_SUMMARY = QUIZ_DIR / "题库总表.md"
 OUT_SUMMARY_BASIC = QUIZ_DIR / "题库总表_基础套.md"
+OUT_SUMMARY_TF = QUIZ_DIR / "题库总表_判断题.md"
 OUT_SUMMARY_CODE = QUIZ_DIR / "题库总表_代码题.md"
 TRASH_PATH = QUIZ_DIR / ".deleted_trash.json"
 PROGRESS_PATH = QUIZ_DIR / "quiz_progress.json"
@@ -49,6 +51,7 @@ QUIZ_SETS = [
         "subtitle": "考纲重难点 + 模拟卷综合应用",
         "dir": BANK_DIR,
         "id_prefix": "CH",
+        "type": "mcq",
         "summary_path": OUT_SUMMARY,
         "summary_title": "STM32 微机原理刷题题库总表（套题一 · 进阶综合）",
     },
@@ -58,8 +61,19 @@ QUIZ_SETS = [
         "subtitle": "讲义核心概念直问 + 基础计算",
         "dir": BANK_BASIC_DIR,
         "id_prefix": "B",
+        "type": "mcq",
         "summary_path": OUT_SUMMARY_BASIC,
         "summary_title": "STM32 微机原理刷题题库总表（套题二 · 基础直白）",
+    },
+    {
+        "id": "set3",
+        "name": "套题三 · 判断辨析",
+        "subtitle": "讲义核心概念正误判断 · 简单到中等",
+        "dir": BANK_TF_DIR,
+        "id_prefix": "TF",
+        "type": "tf",
+        "summary_path": OUT_SUMMARY_TF,
+        "summary_title": "STM32 微机原理刷题题库总表（套题三 · 判断题）",
     },
 ]
 SET_BY_ID = {s["id"]: s for s in QUIZ_SETS}
@@ -88,6 +102,8 @@ TAG_RE = re.compile(r"^- \*\*标签\*\*：(.+)$")
 SOURCE_RE = re.compile(r"^- \*\*来源\*\*：(.+)$")
 OPT_RE = re.compile(r"^- ([A-D])\.\s+(.+)$")
 ANS_RE = re.compile(r"^- \*\*答案\*\*：\s*([A-D])\s*$")
+TF_ANS_RE = re.compile(r"^- \*\*答案\*\*：\s*(正确|错误)\s*$")
+TF_OPTIONS = {"T": "正确", "F": "错误"}
 EXP_RE = re.compile(r"^- \*\*解析\*\*：(.+)$")
 ASM_FENCE_RE = re.compile(r"```asm\b", re.IGNORECASE)
 LATEX_DOLLAR_RE = re.compile(r"\$[^$\n]+\$")
@@ -257,11 +273,13 @@ def parse_chapter_file(
     id_prefix: str = "CH",
     allow_empty: bool = False,
     check_source: bool = True,
+    question_type: str = "mcq",
 ) -> tuple[list[dict], list[str]]:
     errors: list[str] = []
     if not path.exists():
         return [], [f"文件不存在: {path}"]
 
+    is_tf = question_type == "tf"
     header_re = _header_regex(id_prefix)
     lines = path.read_text(encoding="utf-8").splitlines()
     blocks: list[tuple[int, str, str, str, list[str]]] = []
@@ -273,15 +291,17 @@ def parse_chapter_file(
             if cur_header is not None:
                 blocks.append(cur_header)
             cur_header = (idx, m.group(1), m.group(2), m.group(3), [])
+        elif is_tf and line.startswith("## "):
+            errors.append(f"{path.name}:{idx}: 判断题题号应为 {id_prefix}xx-nnn，实际为 {line}")
         elif cur_header is not None:
             cur_header[4].append(line)
     if cur_header is not None:
         blocks.append(cur_header)
 
     if not blocks:
-        if allow_empty:
-            return [], []
-        return [], [f"{path.name}: 未解析到任何 `## {id_prefix}xx-nnn` 题目块"]
+        if not allow_empty and not errors:
+            errors.append(f"{path.name}: 未解析到任何 `## {id_prefix}xx-nnn` 题目块")
+        return [], errors
 
     questions: list[dict] = []
     seen_ids: set[str] = set()
@@ -295,7 +315,7 @@ def parse_chapter_file(
 
         tags_raw = None
         source_raw = None
-        options: dict[str, str] = {}
+        options = dict(TF_OPTIONS) if is_tf else {}
         answer: str | None = None
         explanation_lines: list[str] = []
         stem_lines: list[str] = []
@@ -316,8 +336,26 @@ def parse_chapter_file(
                     continue
                 stage = "stem"
 
+            if is_tf:
+                if re.match(r"^- [A-D]\.", b_line):
+                    errors.append(f"{loc}: 判断题不能包含 A/B/C/D 选项行")
+                    continue
+                if b_line.startswith("- **答案**"):
+                    am = TF_ANS_RE.match(b_line)
+                    if not am:
+                        errors.append(f"{loc}: 判断题答案只能是正确或错误: {b_line}")
+                    elif answer is not None:
+                        errors.append(f"{loc}: 判断题答案重复")
+                    else:
+                        answer = "T" if am.group(1) == "正确" else "F"
+                        stage = "post"
+                    continue
+                if b_line.startswith("- **解析**") and (stage != "post" or explanation_lines):
+                    errors.append(f"{loc}: 判断题解析应在答案之后且只能出现一次")
+                    continue
+
             if stage == "stem":
-                om = OPT_RE.match(b_line)
+                om = None if is_tf else OPT_RE.match(b_line)
                 if om:
                     options[om.group(1)] = om.group(2).strip()
                     stage = "opts"
@@ -342,6 +380,8 @@ def parse_chapter_file(
                 em = EXP_RE.match(b_line)
                 if em and not explanation_lines:
                     explanation_lines.append(em.group(1).strip())
+                elif is_tf and not explanation_lines and b_line.strip():
+                    errors.append(f"{loc}: 答案后应为解析，实际为: {b_line}")
                 elif explanation_lines and b_line.strip() != "" and not b_line.startswith("---"):
                     explanation_lines.append(b_line)
 
@@ -370,7 +410,10 @@ def parse_chapter_file(
         if ASM_FENCE_RE.search(stem):
             errors.append(f"{loc}: 不允许出现汇编代码阅读题（检测到 ```asm）")
 
-        if set(options.keys()) != {"A", "B", "C", "D"}:
+        if is_tf:
+            if answer is None:
+                errors.append(f"{loc}: 缺少有效的判断题答案（正确或错误）")
+        elif set(options.keys()) != {"A", "B", "C", "D"}:
             errors.append(f"{loc}: 选项必须恰好包含 A/B/C/D，实际为 {sorted(options.keys())}")
         else:
             norm_opts = [normalize_text(options[k]) for k in ("A", "B", "C", "D")]
@@ -383,18 +426,18 @@ def parse_chapter_file(
                     if pat.search(val):
                         errors.append(f"{loc}: 选项 {k} 包含依赖固定顺序的禁用表述 ({val})")
 
-        if answer not in {"A", "B", "C", "D"}:
+        if not is_tf and answer not in {"A", "B", "C", "D"}:
             errors.append(f"{loc}: 缺少或非法的 `- **答案**：<A-D>`")
 
         explanation = "\n".join(explanation_lines).strip()
-        if len(explanation) < 8:
+        if len(explanation) < (12 if is_tf else 8):
             errors.append(f"{loc}: 解析过短或缺失")
 
         combined = "\n".join([stem, *options.values(), explanation])
         if ASM_FENCE_RE.search(combined):
             errors.append(f"{loc}: 不允许出现汇编代码片段（检测到 ```asm）")
-        if id_prefix == "B" and LATEX_DOLLAR_RE.search(combined):
-            errors.append(f"{loc}: 套题二不允许包含未渲染的 LaTeX `$...$` 公式，请改用普通文本或反引号")
+        if (is_tf or id_prefix == "B") and LATEX_DOLLAR_RE.search(combined):
+            errors.append(f"{loc}: {'判断题' if is_tf else '套题二'}不允许包含未渲染的 LaTeX `$...$` 公式，请改用普通文本或反引号")
         for label, pat in FORBIDDEN_OUT_OF_SCOPE_PATTERNS:
             if pat.search(combined):
                 errors.append(f"{loc}: 疑似出现考纲禁区关键词 [{label}]")
@@ -402,13 +445,14 @@ def parse_chapter_file(
         questions.append(
             {
                 "id": qid,
+                "type": question_type,
                 "fp": hashlib.sha1(normalize_text(stem).encode("utf-8")).hexdigest()[:12],
                 "chapter": ch_code,
                 "tags": tags,
                 "source": source_raw or "",
                 "stem": stem,
                 "options": options,
-                "answer": answer or "A",
+                "answer": answer if is_tf else answer or "A",
                 "explanation": explanation,
             }
         )
@@ -426,6 +470,7 @@ def parse_chapter_file(
 
 def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[dict]) -> None:
     rel_dir = set_cfg["dir"].name
+    is_tf = set_cfg.get("type") == "tf"
     lines = [
         f"# {set_cfg['summary_title']}",
         "",
@@ -433,13 +478,17 @@ def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[d
         "",
         "## 章节分布",
         "",
-        "| 章节 | 题数 | 原填空占比 |",
+        "| 章节 | 题数 | 正确 / 错误分布 |" if is_tf else "| 章节 | 题数 | 原填空占比 |",
         "| :--- | :---: | :---: |",
     ]
     for ch in chapters_meta:
         ch_qs = [q for q in questions if q["chapter"] == ch["code"]]
-        blank_cnt = sum(1 for q in ch_qs if "原填空" in q["tags"])
-        lines.append(f"| {ch['name']} | {len(ch_qs)} | {blank_cnt} 题 |")
+        if is_tf:
+            true_count = sum(q["answer"] == "T" for q in ch_qs)
+            distribution = f"{true_count} / {len(ch_qs) - true_count}"
+        else:
+            distribution = f"{sum('原填空' in q['tags'] for q in ch_qs)} 题"
+        lines.append(f"| {ch['name']} | {len(ch_qs)} | {distribution} |")
 
     lines.extend(["", "## 全部题目清单", ""])
     current_ch = None
@@ -457,15 +506,12 @@ def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[d
                 "",
                 q["stem"],
                 "",
-                f"- A. {q['options']['A']}",
-                f"- B. {q['options']['B']}",
-                f"- C. {q['options']['C']}",
-                f"- D. {q['options']['D']}",
-                f"- **答案**：{q['answer']}",
-                f"- **解析**：{q['explanation']}",
-                "",
             ]
         )
+        if not is_tf:
+            lines.extend(f"- {key}. {q['options'][key]}" for key in "ABCD")
+        answer = TF_OPTIONS[q["answer"]] if is_tf else q["answer"]
+        lines.extend([f"- **答案**：{answer}", f"- **解析**：{q['explanation']}", ""])
 
     path = set_cfg["summary_path"]
     content = "\n".join(lines)
@@ -473,26 +519,24 @@ def write_summary_md(set_cfg: dict, chapters_meta: list[dict], questions: list[d
         path.write_text(content, encoding="utf-8")
 
 
+def _set_total(cfg: dict) -> int:
+    total = 0
+    for code, fname, _ in CHAPTER_SPECS:
+        path = cfg["dir"] / fname
+        if path.exists():
+            qs, _ = parse_chapter_file(
+                path, expected_code=code, id_prefix=cfg["id_prefix"], question_type=cfg["type"],
+                allow_empty=True, check_source=False,
+            )
+            total += len(qs)
+    return total
+
+
 def get_set_stats() -> list[dict]:
-    stats: list[dict] = []
-    for set_cfg in QUIZ_SETS:
-        set_dir: Path = set_cfg["dir"]
-        if not set_dir.exists():
-            continue
-        total = 0
-        for code, fname, _ in CHAPTER_SPECS:
-            fpath = set_dir / fname
-            if fpath.exists():
-                qs, _ = parse_chapter_file(
-                    fpath,
-                    expected_code=code,
-                    id_prefix=set_cfg["id_prefix"],
-                    allow_empty=True,
-                    check_source=False,
-                )
-                total += len(qs)
-        stats.append({"id": set_cfg["id"], "name": set_cfg["name"], "total": total})
-    return stats
+    return [
+        {"id": cfg["id"], "name": cfg["name"], "total": _set_total(cfg)}
+        for cfg in QUIZ_SETS if cfg["dir"].exists()
+    ]
 
 
 _C_TOKEN = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
@@ -662,6 +706,21 @@ def write_code_summary(bank):
     OUT_SUMMARY_CODE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _set_duplicate_errors(set_id: str, questions: list[dict]) -> list[str]:
+    errors = []
+    seen_ids = set()
+    seen_stems = {}
+    for q in questions:
+        if q["id"] in seen_ids:
+            errors.append(f"[{set_id}] 全套题号重复: {q['id']}")
+        seen_ids.add(q["id"])
+        stem = normalize_text(q["stem"])
+        if stem in seen_stems:
+            errors.append(f"[{set_id}] 跨章题干重复: {q['id']} 与 {seen_stems[stem]}")
+        seen_stems[stem] = q["id"]
+    return errors
+
+
 def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> int:
     if not TEMPLATE_PATH.exists():
         print(f"[ERROR] 缺少前端模板: {TEMPLATE_PATH}", file=sys.stderr)
@@ -685,22 +744,13 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
                 id_prefix=set_cfg["id_prefix"],
                 allow_empty=allow_empty_chapter,
                 check_source=check_source,
+                question_type=set_cfg["type"],
             )
             all_errors.extend(f"[{set_cfg['id']}] {e}" for e in errs)
             set_questions.extend(qs)
             chapters_meta.append({"code": code, "name": name, "count": len(qs)})
 
-        seen_ids: set[str] = set()
-        seen_stems: dict[str, str] = {}
-        for q in set_questions:
-            if q["id"] in seen_ids:
-                all_errors.append(f"[{set_cfg['id']}] 全套题号重复: {q['id']}")
-            seen_ids.add(q["id"])
-            ns = normalize_text(q["stem"])
-            if ns in seen_stems:
-                all_errors.append(f"[{set_cfg['id']}] 跨章题干重复: {q['id']} 与 {seen_stems[ns]}")
-            seen_stems[ns] = q["id"]
-
+        all_errors.extend(_set_duplicate_errors(set_cfg["id"], set_questions))
         built_sets.append((set_cfg, chapters_meta, set_questions))
 
     code_bank, code_errors = load_code_bank(check_source=check_source)
@@ -711,10 +761,12 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    total_all = sum(len(qs) for _, _, qs in built_sets)
+    mcq_total = sum(len(qs) for cfg, _, qs in built_sets if cfg["type"] == "mcq")
+    tf_total = sum(len(qs) for cfg, _, qs in built_sets if cfg["type"] == "tf")
     sets_payload = [
         {
             "id": cfg["id"],
+            "type": cfg["type"],
             "name": cfg["name"],
             "subtitle": cfg["subtitle"],
             "chapters": ch_meta,
@@ -724,7 +776,7 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
     ]
 
     payload = {
-        "meta": {"version": 3, "defaultSet": "set1", "total": total_all, "codeTotal": len(code_bank)},
+        "meta": {"version": 3, "defaultSet": "set1", "total": mcq_total + tf_total, "codeTotal": len(code_bank)},
         "sets": sets_payload,
         "codeBank": code_bank,
     }
@@ -743,7 +795,7 @@ def build_all(allow_empty_chapter: bool = False, check_source: bool = True) -> i
 
     write_code_summary(code_bank)
     summary_names.append(f"{OUT_SUMMARY_CODE.name}({len(code_bank)}题)")
-    print(f"[OK] 校验通过！共 {total_all} 道选择题、{len(code_bank)} 道代码题 -> 已生成 {OUT_HTML.name} 与 {' / '.join(summary_names)}")
+    print(f"[OK] 校验通过！共 {mcq_total} 道选择题、{tf_total} 道判断题、{len(code_bank)} 道代码题 -> 已生成 {OUT_HTML.name} 与 {' / '.join(summary_names)}")
     return 0
 
 
@@ -851,12 +903,7 @@ def delete_question_by_id(qid: str, set_id: str | None = None) -> dict:
             }
         ]
         _write_bank_edit(fpath, old_text, new_text, trash, new_trash, deleting=True)
-        total = sum(
-            len(parse_chapter_file(cfg["dir"] / f, expected_code=c, id_prefix=cfg["id_prefix"], allow_empty=True, check_source=False)[0])
-            for c, f, _ in CHAPTER_SPECS
-            if (cfg["dir"] / f).exists()
-        )
-        return {"ok": True, "id": qid, "setId": cfg["id"], "total": total}
+        return {"ok": True, "id": qid, "setId": cfg["id"], "total": _set_total(cfg)}
 
 
 def restore_question_by_id(qid: str, set_id: str | None = None) -> dict:
@@ -904,12 +951,7 @@ def restore_question_by_id(qid: str, set_id: str | None = None) -> dict:
         new_text = pre + "".join(rendered)
 
         _write_bank_edit(fpath, old_text, new_text, trash, trash[:idx] + trash[idx + 1:], deleting=False)
-        total = sum(
-            len(parse_chapter_file(cfg["dir"] / f, expected_code=c, id_prefix=cfg["id_prefix"], allow_empty=True, check_source=False)[0])
-            for c, f, _ in CHAPTER_SPECS
-            if (cfg["dir"] / f).exists()
-        )
-        return {"ok": True, "id": qid, "setId": cfg["id"], "total": total}
+        return {"ok": True, "id": qid, "setId": cfg["id"], "total": _set_total(cfg)}
 
 
 def _empty_set_progress() -> dict:
@@ -1220,10 +1262,16 @@ def save_progress_file(state: dict, allow_shrink: bool = False) -> dict:
 
 def check_files(paths: list[str], check_source: bool = True) -> int:
     all_errors: list[str] = []
+    questions_by_set = {cfg["id"]: [] for cfg in QUIZ_SETS}
+    by_dir = {cfg["dir"].name: cfg for cfg in QUIZ_SETS}
     total_q = 0
     code_paths = []
     if not paths:
-        paths = [str(cfg["dir"] / fname) for cfg in QUIZ_SETS for _, fname, _ in CHAPTER_SPECS]
+        paths = [
+            str(cfg["dir"] / fname) for cfg in QUIZ_SETS
+            if cfg["id"] == "set1" or cfg["dir"].exists()
+            for _, fname, _ in CHAPTER_SPECS
+        ]
         code_paths = None
     for raw in paths:
         p = Path(raw).resolve()
@@ -1232,17 +1280,22 @@ def check_files(paths: list[str], check_source: bool = True) -> int:
             continue
         spec = SPEC_BY_FILE.get(p.name)
         exp_code, _ = spec if spec else (None, None)
-        id_prefix = "B" if "bank_basic" in p.parts else "CH"
+        cfg = next((by_dir[d.name] for d in p.parents if d.name in by_dir), SET_BY_ID["set1"])
         qs, errs = parse_chapter_file(
             p,
             expected_code=exp_code,
-            id_prefix=id_prefix,
+            id_prefix=cfg["id_prefix"],
+            question_type=cfg["type"],
             check_source=check_source,
         )
         all_errors.extend(errs)
         total_q += len(qs)
         if not errs:
+            questions_by_set[cfg["id"]].extend(qs)
             print(f"[OK] {p.parent.name}/{p.name}: {len(qs)} 题校验通过")
+
+    for set_id, questions in questions_by_set.items():
+        all_errors.extend(_set_duplicate_errors(set_id, questions))
 
     if code_paths is None or code_paths:
         bank, errs = load_code_bank(code_paths, check_source)
