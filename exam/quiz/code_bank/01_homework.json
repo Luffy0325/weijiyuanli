@@ -61,7 +61,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。软件延时控制一个亮点从 PE0 走到 PE15。",
         "overviewTips": "本路线共 3 步。头文件与软件延时 → GPIO 初始化 → 主函数与 while (1) 主循环。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    GPIO_Config();\n\n    while (1) {\n        GPIO_Write(GPIOE, ~led);\n        delay_ms(200);\n        led <<= 1;\n        if (led == 0) led = 1;\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    GPIO_Config();\n\n    while (1) {\n        GPIO_Write(GPIOE, ~led);\n        delay_ms(200);\n        led <<= 1;\n        if (led == 0) led = 1;\n    }\n}",
         "pitfalls": [
           "输出 0 才亮，写反时会看到相反的灯态。",
           "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
@@ -81,7 +81,7 @@
                 {
                   "name": "头文件",
                   "role": "让编译器认识芯片外设和整数类型。",
-                  "usage": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"",
+                  "usage": "#include \"stm32f10x.h\"",
                   "signature": "#include \"stm32f10x.h\""
                 },
                 {
@@ -92,7 +92,7 @@
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}",
             "passExplain": "先定义延时函数，main 里才能按需要反复调用它。实际耗时受主频和编译优化影响。",
             "checks": [
               {
@@ -629,7 +629,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。轮询上拉按键，每次确认按下后移一盏灯。",
         "overviewTips": "本路线共 3 步。头文件与软件延时 → GPIO 初始化 → 主函数与 while (1) 主循环。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_IPU;\n    GPIO_Init(GPIOA, &gpio);\n\n    GPIO_Write(GPIOE, 0xFFFEu);\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    GPIO_Config();\n\n    while (1) {\n        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n            delay_ms(20);\n            if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n                led <<= 1;\n                if (led == 0) led = 1;\n                GPIO_Write(GPIOE, (uint16_t)(~led));\n                while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) { }\n                delay_ms(20);\n            }\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_All;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_IPU;\n    GPIO_Init(GPIOA, &gpio);\n\n    GPIO_Write(GPIOE, 0xFFFEu);\n}\n\nint main(void)\n{\n    uint16_t led = 0x0001;\n\n    GPIO_Config();\n\n    while (1) {\n        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n            delay_ms(20);\n            if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) {\n                led <<= 1;\n                if (led == 0) led = 1;\n                GPIO_Write(GPIOE, (uint16_t)(~led));\n                while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == Bit_RESET) { }\n                delay_ms(20);\n            }\n        }\n    }\n}",
         "pitfalls": [
           "输出 0 才亮，写反时会看到相反的灯态。",
           "延时循环使用 volatile 计数，避免空循环被编译器整个删掉。",
@@ -649,7 +649,7 @@
                 {
                   "name": "头文件",
                   "role": "让编译器认识芯片外设和整数类型。",
-                  "usage": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"",
+                  "usage": "#include \"stm32f10x.h\"",
                   "signature": "#include \"stm32f10x.h\""
                 },
                 {
@@ -660,7 +660,7 @@
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\n/* 软件空循环只作近似延时，循环次数需按实际工程校准。 */\nstatic void delay_ms(uint16_t ms)\n{\n    while (ms--) {\n        volatile uint32_t i = 12000;\n        while (i--) { }\n    }\n}",
             "passExplain": "先定义延时函数，main 里才能按需要反复调用它。实际耗时受主频和编译优化影响。",
             "checks": [
               {
@@ -1386,7 +1386,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。用 TIM3 更新中断定时改变 PA0 电平。",
         "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_tim.h\"\n#include \"misc.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -1406,12 +1406,12 @@
                 {
                   "name": "设备头文件与初始化函数原型",
                   "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_tim.h\"\n#include \"misc.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
+                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
                   "signature": "#include \"stm32f10x.h\""
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_tim.h\"\n#include \"misc.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
             "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
             "checks": [
               {
@@ -2504,7 +2504,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。分两次中断接收两个无符号字节，返回 16 位和。",
         "overviewTips": "本路线共 6 步。头文件与两字节接收缓冲区与计数器 → 外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_usart.h\"\n#include \"misc.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum >> 8));\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum >> 8));\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n        }\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -2524,12 +2524,12 @@
                 {
                   "name": "设备头文件与两字节接收缓冲区与计数器",
                   "role": "一次中断只读一个字节。把两个字节的存放位置和已收个数留在函数外，下一次进来才知道该填哪一格。",
-                  "usage": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_usart.h\"\n#include \"misc.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;",
+                  "usage": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;",
                   "signature": "#include \"stm32f10x.h\""
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n#include \"stm32f10x_rcc.h\"\n#include \"stm32f10x_gpio.h\"\n#include \"stm32f10x_usart.h\"\n#include \"misc.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;",
             "passExplain": "一次中断只读一个字节。把两个字节的存放位置和已收个数留在函数外，下一次进来才知道该填哪一格。",
             "checks": [
               {
