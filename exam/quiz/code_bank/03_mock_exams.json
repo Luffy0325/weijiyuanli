@@ -1384,7 +1384,7 @@
         "summary": "从时钟使能位开始，按位配置寄存器。用抢占优先级让第二个按键打断第一个。",
         "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI1、EXTI2 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 4);\n    EXTI->IMR |= (1u << 1);\n    EXTI->FTSR |= (1u << 1);\n    EXTI->RTSR &= ~ (1u << 1);\n    EXTI->PR = (1u << 1);\n\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (1u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI1_IRQn, 8u);\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 1)) {\n        EXTI->PR = (1u << 1);\n        if (GPIOE->ODR & (1u << 0)) GPIOE->BRR = (1u << 0);\n        else GPIOE->BSRR = (1u << 0);\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        if (GPIOE->ODR & (1u << 1)) GPIOE->BRR = (1u << 1);\n        else GPIOE->BSRR = (1u << 1);\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 4);\n    EXTI->IMR |= (1u << 1);\n    EXTI->FTSR |= (1u << 1);\n    EXTI->RTSR &= ~ (1u << 1);\n    EXTI->PR = (1u << 1);\n\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (1u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    SCB->AIRCR = (0x5FAu << 16) | (5u << 8);\n    NVIC->IP[7] = 0x80u;\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC->IP[8] = 0x00u;\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 1)) {\n        EXTI->PR = (1u << 1);\n        if (GPIOE->ODR & (1u << 0)) GPIOE->BRR = (1u << 0);\n        else GPIOE->BSRR = (1u << 0);\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        if (GPIOE->ODR & (1u << 1)) GPIOE->BRR = (1u << 1);\n        else GPIOE->BSRR = (1u << 1);\n    }\n}",
         "pitfalls": [
           "PR 写 1 清除。用 |= 可能把同时挂起的其他请求也清掉。",
           "按下是下降沿，选择双边沿会把松手也算一次。",
@@ -1763,57 +1763,57 @@
           {
             "id": "reg-3",
             "title": "第 3 步：NVIC 中断配置",
-            "goal": "使用分组 2，EXTI1 取抢占 2、副 0，EXTI2 取抢占 0、副 0，分别使能。",
-            "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void NVIC_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void NVIC_Config(void)。使用分组 2，EXTI1 取抢占 2、副 0，EXTI2 取抢占 0、副 0，分别使能。外设提出请求后，内核还要放行 IRQ7，才能进入 EXTI1_IRQHandler。分组 2 下抢占值用 2，副优先级 0。数值小的一方能打断数值大的一方。外设提出请求后，内核还要放行 IRQ8，才能进入 EXTI2_IRQHandler。分组 2 下抢占值用 0，副优先级 0。数值小的一方能打断数值大的一方。写完记得闭合函数。",
+            "goal": "用分组 2 配置并使能 EXTI1（抢占 2、副 0）和 EXTI2（抢占 0、副 0），让 EXTI2 能抢占 EXTI1。",
+            "contextNote": "写完整函数 void NVIC_Config(void)。EXTI1 是 IRQ7，EXTI2 是 IRQ8。两路共用一个分组，优先级分别写入各自的 IP 字节。函数名可改，调用时要一致。",
+            "placeholder": "void NVIC_Config(void)\n{\n    /* 设置分组 2 */\n    /* 配置并使能 EXTI1 */\n    /* 配置并使能 EXTI2 */\n}",
+            "guideHint": "【思路引导】先在 SCB->AIRCR 的高 16 位写入钥匙 0x5FA，同时给 [10:8] 写 101。分组 2 下，每个 IP 字节的 [7:6] 放抢占值，[5:4] 放副优先级。把 EXTI1 的 10 和 00、EXTI2 的 00 和 00 分别放在高四位。每配好一路，就向 ISER[0] 的对应位写 1。",
             "codeHint": {
-              "summary": "完整函数的写法如 void NVIC_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "先设全局分组，再按 IRQ 号为每一路写优先级并使能。IP 用完整的 IRQ 号作下标，ISER[0] 用位号区分两路。",
               "items": [
                 {
                   "name": "SCB->AIRCR",
-                  "bitDiagram": "SCB->AIRCR\n位域  | [10:8] PRIGROUP\n------+----------------------------\n写法  | 101，2 位抢占 + 2 位副优先级",
-                  "bits": "[10:8] PRIGROUP",
-                  "value": "101，2 位抢占 + 2 位副优先级",
-                  "role": "用内核函数写入分组，可自动处理写入钥匙。",
-                  "usage": "NVIC_SetPriorityGrouping(5u);"
+                  "bitDiagram": "SCB->AIRCR\n位域  | [31:16] VECTKEY | [10:8] PRIGROUP\n------+----------------------------\n写法  | 0x05FA | 101（二进制） → 0x05FA0500",
+                  "bits": "[31:16] VECTKEY | [10:8] PRIGROUP",
+                  "value": "0x05FA | 101（二进制） → 0x05FA0500",
+                  "role": "分组 2 分给抢占和副优先级各 2 位。写入时必须同时带上钥匙 0x5FA。",
+                  "usage": "SCB->AIRCR = (0x5FAu << 16) | (5u << 8);"
                 },
                 {
                   "name": "NVIC->IP[7]",
-                  "bitDiagram": "NVIC->IP[7]\n位域  | [7:6] 抢占 | [5:4] 副优先级\n------+----------------------------\n写法  | 10 | 00",
-                  "bits": "[7:6] 抢占 | [5:4] 副优先级",
-                  "value": "10 | 00",
-                  "role": "内核函数接收右对齐的四位优先级。",
-                  "usage": "NVIC_SetPriority(EXTI1_IRQn, 8u);"
+                  "bitDiagram": "NVIC->IP[7]\n位域  | [7:6] 抢占 | [5:4] 副优先级 | [3:0] 未实现\n------+----------------------------\n写法  | 10 | 00 | 0000 → 0x80",
+                  "bits": "[7:6] 抢占 | [5:4] 副优先级 | [3:0] 未实现",
+                  "value": "10 | 00 | 0000 → 0x80",
+                  "role": "EXTI1 的抢占值为 2、副优先级为 0。编码 1000 左移 4 位，得到 0x80。",
+                  "usage": "NVIC->IP[7] = 0x80u;"
                 },
                 {
                   "name": "NVIC->ISER[0]",
-                  "bitDiagram": "NVIC->ISER[0]\n位域  | bit7 → IRQ7\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
+                  "bitDiagram": "NVIC->ISER[0]\n位域  | bit7 → IRQ7\n------+----------------------------\n写法  | bit7 写 1 → 0x00000080",
                   "bits": "bit7 → IRQ7",
-                  "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，7 除以 32 余 7。也可写 NVIC_EnableIRQ(EXTI1_IRQn);",
+                  "value": "bit7 写 1 → 0x00000080",
+                  "role": "使能 EXTI1，其他位写 0 不改变原状态。",
                   "usage": "NVIC->ISER[0] = (1u << 7);"
                 },
                 {
                   "name": "NVIC->IP[8]",
-                  "bitDiagram": "NVIC->IP[8]\n位域  | [7:6] 抢占 | [5:4] 副优先级\n------+----------------------------\n写法  | 00 | 00",
-                  "bits": "[7:6] 抢占 | [5:4] 副优先级",
-                  "value": "00 | 00",
-                  "role": "内核函数接收右对齐的四位优先级。",
-                  "usage": "NVIC_SetPriority(EXTI2_IRQn, 0u);"
+                  "bitDiagram": "NVIC->IP[8]\n位域  | [7:6] 抢占 | [5:4] 副优先级 | [3:0] 未实现\n------+----------------------------\n写法  | 00 | 00 | 0000 → 0x00",
+                  "bits": "[7:6] 抢占 | [5:4] 副优先级 | [3:0] 未实现",
+                  "value": "00 | 00 | 0000 → 0x00",
+                  "role": "EXTI2 的抢占值和副优先级都为 0，高四位写 0000。",
+                  "usage": "NVIC->IP[8] = 0x00u;"
                 },
                 {
                   "name": "NVIC->ISER[0]",
-                  "bitDiagram": "NVIC->ISER[0]\n位域  | bit8 → IRQ8\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
+                  "bitDiagram": "NVIC->ISER[0]\n位域  | bit8 → IRQ8\n------+----------------------------\n写法  | bit8 写 1 → 0x00000100",
                   "bits": "bit8 → IRQ8",
-                  "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，8 除以 32 余 8。也可写 NVIC_EnableIRQ(EXTI2_IRQn);",
+                  "value": "bit8 写 1 → 0x00000100",
+                  "role": "使能 EXTI2。这次给 bit7 写 0，EXTI1 仍然使能。",
                   "usage": "NVIC->ISER[0] = (1u << 8);"
                 }
               ]
             },
-            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI1_IRQn, 8u);\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}",
-            "passExplain": "外设会提出请求，还要让内核允许对应通道，才能进入处理函数。",
+            "referenceCode": "void NVIC_Config(void)\n{\n    SCB->AIRCR = (0x5FAu << 16) | (5u << 8);\n    NVIC->IP[7] = 0x80u;\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC->IP[8] = 0x00u;\n    NVIC->ISER[0] = (1u << 8);\n}",
+            "passExplain": "分组 2 下，0x80 表示抢占 2、副 0，0x00 表示抢占 0、副 0。两个通道都使能后，EXTI2 的抢占数值更小，能打断 EXTI1。EXTI2 处理完，CPU 继续执行 EXTI1。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -1836,15 +1836,15 @@
                 "anyOf": [
                   "\\bNVIC_SetPriorityGrouping\\b\\s*\\(\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b\\s*\\)",
                   "\\bNVIC_PriorityGroupConfig\\b\\s*\\(\\s*\\bNVIC_PriorityGroup_2\\b\\s*\\)",
-                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*[^;]*(?:0[xX]0*5[fF][aA]0500|(?:\\b5[uU]?\\s*<<\\s*(?:8|SCB_AIRCR_PRIGROUP_Pos))|0[xX]0*500\\b)"
+                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*(?:\\(*\\s*0[xX]0*5[fF][aA]0500[uU]?[lL]?\\s*\\)*\\s*;|(?=[^;]*\\b0[xX]0*5[fF][aA](?:0000[uU]?[lL]?\\b|[uU]?[lL]?\\s*<<\\s*(?:16\\b|SCB_AIRCR_VECTKEY_Pos)))(?=[^;]*(?:\\b5[uU]?[lL]?\\s*<<\\s*(?:8\\b|SCB_AIRCR_PRIGROUP_Pos)|\\b0[xX]0*500[uU]?[lL]?\\b|NVIC_PriorityGroup_2\\b))[^;]*\\|[^;]*;)"
                 ],
-                "failHint": "再检查一下，分组 2 对应 PRIGROUP=5。"
+                "failHint": "给 SCB->AIRCR 的 [31:16] 写 0x5FA，同时给 [10:8] 写 5。"
               },
               {
                 "label": "给 EXTI1_IRQn 设抢占 2、副优先级 0",
                 "anyOf": [
                   "\\bNVIC_SetPriority\\b\\s*\\(\\s*\\bEXTI1_IRQn\\b\\s*,\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\)",
-                  "\\bNVIC\\b\\s*\\->\\s*\\bIP\\b\\s*\\[\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b\\s*\\]\\s*=\\s*(?:128|0[xX]0*80)[uU]?[lL]?\\b\\s*;"
+                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:EXTI1_IRQn|(?:7|0[xX]0*7)[uU]?[lL]?)\\s*\\]\\s*=\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?|(?:8|0[xX]0*8)[uU]?[lL]?\\s*<<\\s*4[uU]?[lL]?)\\s*\\)*\\s*;"
                 ],
                 "failHint": "再检查一下，给 EXTI1_IRQn 设抢占 2、副优先级 0。"
               },
@@ -1861,7 +1861,7 @@
                 "label": "给 EXTI2_IRQn 设抢占 0、副优先级 0",
                 "anyOf": [
                   "\\bNVIC_SetPriority\\b\\s*\\(\\s*\\bEXTI2_IRQn\\b\\s*,\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*\\)",
-                  "\\bNVIC\\b\\s*\\->\\s*\\bIP\\b\\s*\\[\\s*(?:8|0[xX]0*8)[uU]?[lL]?\\b\\s*\\]\\s*=\\s*(?:0|0[xX]0*0)[uU]?[lL]?\\b\\s*;"
+                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:EXTI2_IRQn|(?:8|0[xX]0*8)[uU]?[lL]?)\\s*\\]\\s*=\\s*\\(*\\s*(?:(?:0|0[xX]0+)[uU]?[lL]?|(?:0|0[xX]0*0)[uU]?[lL]?\\s*<<\\s*4[uU]?[lL]?)\\s*\\)*\\s*;"
                 ],
                 "failHint": "再检查一下，给 EXTI2_IRQn 设抢占 0、副优先级 0。"
               }
@@ -2101,7 +2101,7 @@
       {
         "id": "s6",
         "title": "配置 NVIC 并使能 EXTI2_IRQn",
-        "detail": "在 NVIC_Config() 中选择优先级分组 2，设置抢占优先级 0、子优先级 0，使能 EXTI2_IRQn。",
+        "detail": "在 NVIC_Config() 中使能 EXTI2_IRQn（IRQ8）。",
         "whyOrder": "EXTI2 已选好触发沿并清除旧请求。再让 NVIC 把请求交给 CPU，main() 要调用的初始化函数就齐了。"
       },
       {
@@ -2660,7 +2660,7 @@
         "summary": "从时钟使能位开始，按位配置寄存器。用两位状态记录两只 LED 分别该不该亮。",
         "overviewTips": "本路线共 6 步。头文件与双灯状态 → 外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI2 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t state = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOE->CRL &= ~0x00000F00u;\n    GPIOE->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (4u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        state = (state + 1u) % 4u;\n        GPIOE->BSRR = ((uint32_t)state << 16) | ((~state) & 3u);\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t state = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOE->CRL &= ~0x00000F00u;\n    GPIOE->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (4u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        state = (state + 1u) % 4u;\n        GPIOE->BSRR = ((uint32_t)state << 16) | ((~state) & 3u);\n    }\n}",
         "pitfalls": [
           "PR 写 1 清除。用 |= 可能把同时挂起的其他请求也清掉。",
           "按下是下降沿，选择双边沿会把松手也算一次。",
@@ -2953,33 +2953,25 @@
           {
             "id": "reg-4",
             "title": "第 4 步：NVIC 中断配置",
-            "goal": "设置分组和优先级，使能 EXTI2 中断通道。",
-            "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void NVIC_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void NVIC_Config(void)。设置分组和优先级，使能 EXTI2 中断通道。外设提出请求后，内核还要放行 IRQ8，才能进入 EXTI2_IRQHandler。中断号和外设名称里的数字是两回事。写完记得闭合函数。",
+            "goal": "使能 EXTI2_IRQn（IRQ8），让 CPU 能响应 EXTI2 的中断请求。",
+            "contextNote": "写完整函数 void NVIC_Config(void)。本题只有一路中断，函数内只需写一次 NVIC->ISER[0]。函数名可改，调用时要一致。",
+            "placeholder": "void NVIC_Config(void)\n{\n    /* 使能 EXTI2_IRQn */\n}",
+            "guideHint": "【思路引导】EXTI2_IRQn 的中断号是 8。每个 ISER 管 32 个通道，8 ÷ 32 的商是 0，余数是 8。在 NVIC_Config() 中给 ISER[0] 的 bit8 写 1。",
             "codeHint": {
-              "summary": "完整函数的写法如 void NVIC_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "在 void NVIC_Config(void) 的大括号内写一行，放行 EXTI2_IRQn。",
               "items": [
-                {
-                  "name": "SCB->AIRCR 与 NVIC->IP[8]",
-                  "role": "分组 2 有 2 位抢占、2 位副优先级。示例取抢占 0、副优先级 0，内核函数接收右对齐的数值 0。",
-                  "usage": "NVIC_SetPriorityGrouping(5u);\nNVIC_SetPriority(EXTI2_IRQn, 0u);",
-                  "bitDiagram": "AIRCR[10:8] / IP[7:4] → 101 / 0000",
-                  "bits": "AIRCR[10:8] / IP[7:4]",
-                  "value": "101 / 0000"
-                },
                 {
                   "name": "NVIC->ISER[0]",
                   "bitDiagram": "NVIC->ISER[0]\n位域  | bit8 → IRQ8\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
                   "bits": "bit8 → IRQ8",
                   "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，8 除以 32 余 8。也可写 NVIC_EnableIRQ(EXTI2_IRQn);",
+                  "role": "EXTI2_IRQn 对应 IRQ8。给 bit8 写 1 使能该通道，其余位写 0 不影响其他通道。",
                   "usage": "NVIC->ISER[0] = (1u << 8);"
                 }
               ]
             },
-            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}",
-            "passExplain": "外设会提出请求，还要让内核允许对应通道，才能进入处理函数。",
+            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 8);\n}",
+            "passExplain": "NVIC->ISER[0] 的 bit8 对应 IRQ8。使能后，EXTI2 发出中断请求时，CPU 就可以进入 EXTI2_IRQHandler。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -2987,22 +2979,6 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void NVIC_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
-              },
-              {
-                "label": "设置中断优先级分组",
-                "anyOf": [
-                  "\\bNVIC_SetPriorityGrouping\\s*\\(\\s*(?:0[xX]0*)?[3-7][uU]?\\s*\\)",
-                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*[^;]*(?:0[xX]0*5[fF][aA]0[3-7]00|(?:\\b[3-7][uU]?\\s*<<\\s*(?:8|SCB_AIRCR_PRIGROUP_Pos))|0[xX]0*[3-7]00\\b)"
-                ],
-                "failHint": "用 NVIC_SetPriorityGrouping 设置分组，再设本通道优先级。"
-              },
-              {
-                "label": "配置 EXTI2 通道优先级",
-                "anyOf": [
-                  "\\bNVIC_SetPriority\\s*\\(\\s*(?:EXTI2_IRQn|8)\\s*,\\s*[^;]+\\)",
-                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:8[uU]?|EXTI2_IRQn)\\s*\\]\\s*=\\s*[^;]+;"
-                ],
-                "failHint": "给 EXTI2_IRQn 设置优先级，不能只使能通道。"
               },
               {
                 "label": "放行 EXTI2_IRQn（IRQ8）",
@@ -3216,7 +3192,7 @@
       {
         "id": "s6",
         "title": "配置 NVIC 并使能 TIM2_IRQn",
-        "detail": "在 NVIC_Config() 中选择优先级分组 2，设置抢占优先级 1、子优先级 0，使能 TIM2_IRQn。",
+        "detail": "在 NVIC_Config() 中使能 TIM2_IRQn（IRQ28）。",
         "whyOrder": "TIM2 已清除旧标志并允许更新请求。再让 NVIC 把请求交给 CPU，main() 要调用的初始化函数就齐了。"
       },
       {
@@ -3238,7 +3214,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。一次 500 ms 更新同时驱动两个不同周期。",
         "overviewTips": "本路线共 6 步。头文件与更新次数 → 外设时钟与 GPIO 初始化 → TIM2 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM2 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t ticks = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_5 | GPIO_Pin_6;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOB, &gpio);\n\n    GPIO_SetBits(GPIOB, GPIO_Pin_5 | GPIO_Pin_6);\n}\n\nvoid TIM2_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 5000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM2, &tim);\n\n    TIM_ClearFlag(TIM2, TIM_FLAG_Update);\n    TIM_ITConfig(TIM2, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM2, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM2_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM2_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM2_IRQHandler(void)\n{\n    if (TIM_GetITStatus(TIM2, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM2, TIM_IT_Update);\n        GPIO_WriteBit(GPIOB, GPIO_Pin_5, (BitAction)!GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_5));\n        if (++ticks == 10) {\n            ticks = 0;\n            GPIO_WriteBit(GPIOB, GPIO_Pin_6, (BitAction)!GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_6));\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t ticks = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_5 | GPIO_Pin_6;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOB, &gpio);\n\n    GPIO_SetBits(GPIOB, GPIO_Pin_5 | GPIO_Pin_6);\n}\n\nvoid TIM2_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 5000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM2, &tim);\n\n    TIM_ClearITPendingBit(TIM2, TIM_IT_Update);\n    TIM_ITConfig(TIM2, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM2, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM2_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM2_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM2_IRQHandler(void)\n{\n    if (TIM_GetITStatus(TIM2, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM2, TIM_IT_Update);\n        GPIO_WriteBit(GPIOB, GPIO_Pin_5, (BitAction)!GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_5));\n        if (++ticks == 10) {\n            ticks = 0;\n            GPIO_WriteBit(GPIOB, GPIO_Pin_6, (BitAction)!GPIO_ReadOutputDataBit(GPIOB, GPIO_Pin_6));\n        }\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -3410,7 +3386,7 @@
             "goal": "TIM2 向上计数，PSC = 7199，ARR = 4999。装载后先清 UIF，再开更新中断并启动计数。",
             "contextNote": "手写完整函数 void TIM2_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void TIM2_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }",
-            "guideHint": "【思路引导】写完整函数 void TIM2_Config(void)。TIM2 向上计数，PSC = 7199，ARR = 4999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 5000 拍，从 0 数到 4999 就够了。两个字段都要减 1。时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。写完记得闭合函数。",
+            "guideHint": "【思路引导】写完整函数 void TIM2_Config(void)。TIM2 向上计数，PSC = 7199，ARR = 4999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 5000 拍，从 0 数到 4999 就够了。两个字段都要减 1。TIM_TimeBaseInit 会触发一次更新。先调用 TIM_ClearITPendingBit(TIM2, TIM_IT_Update) 清掉 UIF，再开更新中断，第一次中断才会等满一个周期。写完记得闭合函数。",
             "codeHint": {
               "summary": "完整函数的写法如 void TIM2_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
@@ -3421,10 +3397,10 @@
                   "usage": "tim.TIM_Prescaler = 7200 - 1;\ntim.TIM_Period = 5000 - 1;\ntim.TIM_CounterMode = TIM_CounterMode_Up;\ntim.TIM_ClockDivision = TIM_CKD_DIV1;\nTIM_TimeBaseInit(TIM2, &tim);"
                 },
                 {
-                  "name": "TIM_ClearFlag",
-                  "signature": "void TIM_ClearFlag(TIM_TypeDef *TIMx, uint16_t TIM_FLAG)",
+                  "name": "TIM_ClearITPendingBit",
+                  "signature": "void TIM_ClearITPendingBit(TIM_TypeDef *TIMx, uint16_t TIM_IT)",
                   "role": "清初始化带来的更新标志。",
-                  "usage": "TIM_ClearFlag(TIM2, TIM_FLAG_Update);"
+                  "usage": "TIM_ClearITPendingBit(TIM2, TIM_IT_Update);"
                 },
                 {
                   "name": "TIM_ITConfig",
@@ -3440,7 +3416,7 @@
                 }
               ]
             },
-            "referenceCode": "void TIM2_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 5000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM2, &tim);\n\n    TIM_ClearFlag(TIM2, TIM_FLAG_Update);\n    TIM_ITConfig(TIM2, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM2, ENABLE);\n}",
+            "referenceCode": "void TIM2_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 5000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM2, &tim);\n\n    TIM_ClearITPendingBit(TIM2, TIM_IT_Update);\n    TIM_ITConfig(TIM2, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM2, ENABLE);\n}",
             "passExplain": "装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
             "checks": [
               {
@@ -3793,7 +3769,7 @@
         "summary": "从时钟使能位开始，按位配置寄存器。一次 500 ms 更新同时驱动两个不同周期。",
         "overviewTips": "本路线共 6 步。头文件与更新次数 → 外设时钟与 GPIO 初始化 → TIM2 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM2 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t ticks = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 3);\n    RCC->APB1ENR |= (1u << 0);\n\n    GPIOB->CRL &= ~0x0FF00000u;\n    GPIOB->CRL |= 0x03300000u;\n\n    GPIOB->BSRR = 0x0060u;\n}\n\nvoid TIM2_Config(void)\n{\n    TIM2->PSC = 7200 - 1;\n    TIM2->ARR = 5000 - 1;\n    TIM2->CR1 &= ~(1u << 4);\n    TIM2->EGR = 1u;\n\n    TIM2->SR = (uint16_t)~1u;\n    TIM2->DIER |= 1u;\n    TIM2->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM2_IRQn, 4u);\n    NVIC->ISER[0] = (1u << 28);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM2_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM2_IRQHandler(void)\n{\n    if (TIM2->SR & 1u) {\n        TIM2->SR = (uint16_t)~1u;\n        GPIOB->ODR ^= (1u << 5);\n        if (++ticks == 10) {\n            ticks = 0;\n            GPIOB->ODR ^= (1u << 6);\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t ticks = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 3);\n    RCC->APB1ENR |= (1u << 0);\n\n    GPIOB->CRL &= ~0x0FF00000u;\n    GPIOB->CRL |= 0x03300000u;\n\n    GPIOB->BSRR = 0x0060u;\n}\n\nvoid TIM2_Config(void)\n{\n    TIM2->PSC = 7200 - 1;\n    TIM2->ARR = 5000 - 1;\n    TIM2->CR1 &= ~(1u << 4);\n    TIM2->EGR = 1u;\n\n    TIM2->SR = (uint16_t)~1u;\n    TIM2->DIER |= 1u;\n    TIM2->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 28);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM2_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM2_IRQHandler(void)\n{\n    if (TIM2->SR & 1u) {\n        TIM2->SR = (uint16_t)~1u;\n        GPIOB->ODR ^= (1u << 5);\n        if (++ticks == 10) {\n            ticks = 0;\n            GPIOB->ODR ^= (1u << 6);\n        }\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -4113,33 +4089,25 @@
           {
             "id": "reg-4",
             "title": "第 4 步：NVIC 中断配置",
-            "goal": "设置分组和优先级，使能 TIM2 中断通道。",
-            "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void NVIC_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void NVIC_Config(void)。设置分组和优先级，使能 TIM2 中断通道。外设提出请求后，内核还要放行 IRQ28，才能进入 TIM2_IRQHandler。中断号和外设名称里的数字是两回事。写完记得闭合函数。",
+            "goal": "使能 TIM2_IRQn（IRQ28），让 CPU 能响应 TIM2 的中断请求。",
+            "contextNote": "写完整函数 void NVIC_Config(void)。本题只有一路中断，函数内只需写一次 NVIC->ISER[0]。函数名可改，调用时要一致。",
+            "placeholder": "void NVIC_Config(void)\n{\n    /* 使能 TIM2_IRQn */\n}",
+            "guideHint": "【思路引导】TIM2_IRQn 的中断号是 28。每个 ISER 管 32 个通道，28 ÷ 32 的商是 0，余数是 28。在 NVIC_Config() 中给 ISER[0] 的 bit28 写 1。",
             "codeHint": {
-              "summary": "完整函数的写法如 void NVIC_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "在 void NVIC_Config(void) 的大括号内写一行，放行 TIM2_IRQn。",
               "items": [
-                {
-                  "name": "SCB->AIRCR 与 NVIC->IP[28]",
-                  "role": "分组 2 有 2 位抢占、2 位副优先级。示例取抢占 1、副优先级 0，内核函数接收右对齐的数值 4。",
-                  "usage": "NVIC_SetPriorityGrouping(5u);\nNVIC_SetPriority(TIM2_IRQn, 4u);",
-                  "bitDiagram": "AIRCR[10:8] / IP[7:4] → 101 / 0100",
-                  "bits": "AIRCR[10:8] / IP[7:4]",
-                  "value": "101 / 0100"
-                },
                 {
                   "name": "NVIC->ISER[0]",
                   "bitDiagram": "NVIC->ISER[0]\n位域  | bit28 → IRQ28\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
                   "bits": "bit28 → IRQ28",
                   "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，28 除以 32 余 28。也可写 NVIC_EnableIRQ(TIM2_IRQn);",
+                  "role": "TIM2_IRQn 对应 IRQ28。给 bit28 写 1 使能该通道，其余位写 0 不影响其他通道。",
                   "usage": "NVIC->ISER[0] = (1u << 28);"
                 }
               ]
             },
-            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM2_IRQn, 4u);\n    NVIC->ISER[0] = (1u << 28);\n}",
-            "passExplain": "外设会提出请求，还要让内核允许对应通道，才能进入处理函数。",
+            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 28);\n}",
+            "passExplain": "NVIC->ISER[0] 的 bit28 对应 IRQ28。使能后，TIM2 发出中断请求时，CPU 就可以进入 TIM2_IRQHandler。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -4147,22 +4115,6 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void NVIC_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
-              },
-              {
-                "label": "设置中断优先级分组",
-                "anyOf": [
-                  "\\bNVIC_SetPriorityGrouping\\s*\\(\\s*(?:0[xX]0*)?[3-7][uU]?\\s*\\)",
-                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*[^;]*(?:0[xX]0*5[fF][aA]0[3-7]00|(?:\\b[3-7][uU]?\\s*<<\\s*(?:8|SCB_AIRCR_PRIGROUP_Pos))|0[xX]0*[3-7]00\\b)"
-                ],
-                "failHint": "用 NVIC_SetPriorityGrouping 设置分组，再设本通道优先级。"
-              },
-              {
-                "label": "配置 TIM2 通道优先级",
-                "anyOf": [
-                  "\\bNVIC_SetPriority\\s*\\(\\s*(?:TIM2_IRQn|28)\\s*,\\s*[^;]+\\)",
-                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:28[uU]?|TIM2_IRQn)\\s*\\]\\s*=\\s*[^;]+;"
-                ],
-                "failHint": "给 TIM2_IRQn 设置优先级，不能只使能通道。"
               },
               {
                 "label": "放行 TIM2_IRQn（IRQ28）",
@@ -4382,7 +4334,7 @@
       {
         "id": "s6",
         "title": "配置 NVIC 并使能 USART1_IRQn",
-        "detail": "在 NVIC_Config() 中选择优先级分组 2，设置抢占优先级 1、子优先级 0，使能 USART1_IRQn。",
+        "detail": "在 NVIC_Config() 中使能 USART1_IRQn（IRQ37）。",
         "whyOrder": "USART1 已允许 RXNE 产生中断请求。再让 NVIC 把请求交给 CPU，main() 要调用的初始化函数就齐了。"
       },
       {
@@ -4964,7 +4916,7 @@
         "summary": "从时钟使能位开始，按位配置寄存器。按字符控制一盏灯，收到什么就回送什么。",
         "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(USART1_IRQn, 4u);\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -5228,33 +5180,25 @@
           {
             "id": "reg-3",
             "title": "第 3 步：NVIC 中断配置",
-            "goal": "设置分组和优先级，使能 USART1 中断通道。",
-            "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void NVIC_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void NVIC_Config(void)。设置分组和优先级，使能 USART1 中断通道。外设提出请求后，内核还要放行 IRQ37，才能进入 USART1_IRQHandler。中断号和外设名称里的数字是两回事。写完记得闭合函数。",
+            "goal": "使能 USART1_IRQn（IRQ37），让 CPU 能响应 USART1 的中断请求。",
+            "contextNote": "写完整函数 void NVIC_Config(void)。本题只有一路中断，函数内只需写一次 NVIC->ISER[1]。函数名可改，调用时要一致。",
+            "placeholder": "void NVIC_Config(void)\n{\n    /* 使能 USART1_IRQn */\n}",
+            "guideHint": "【思路引导】USART1_IRQn 的中断号是 37。每个 ISER 管 32 个通道，37 ÷ 32 的商是 1，余数是 5。在 NVIC_Config() 中给 ISER[1] 的 bit5 写 1。",
             "codeHint": {
-              "summary": "完整函数的写法如 void NVIC_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "在 void NVIC_Config(void) 的大括号内写一行，放行 USART1_IRQn。",
               "items": [
-                {
-                  "name": "SCB->AIRCR 与 NVIC->IP[37]",
-                  "role": "分组 2 有 2 位抢占、2 位副优先级。示例取抢占 1、副优先级 0，内核函数接收右对齐的数值 4。",
-                  "usage": "NVIC_SetPriorityGrouping(5u);\nNVIC_SetPriority(USART1_IRQn, 4u);",
-                  "bitDiagram": "AIRCR[10:8] / IP[7:4] → 101 / 0100",
-                  "bits": "AIRCR[10:8] / IP[7:4]",
-                  "value": "101 / 0100"
-                },
                 {
                   "name": "NVIC->ISER[1]",
                   "bitDiagram": "NVIC->ISER[1]\n位域  | bit5 → IRQ37\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
                   "bits": "bit5 → IRQ37",
                   "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，37 除以 32 余 5。也可写 NVIC_EnableIRQ(USART1_IRQn);",
+                  "role": "USART1_IRQn 对应 IRQ37。给 bit5 写 1 使能该通道，其余位写 0 不影响其他通道。",
                   "usage": "NVIC->ISER[1] = (1u << 5);"
                 }
               ]
             },
-            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(USART1_IRQn, 4u);\n    NVIC->ISER[1] = (1u << 5);\n}",
-            "passExplain": "外设会提出请求，还要让内核允许对应通道，才能进入处理函数。",
+            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}",
+            "passExplain": "NVIC->ISER[1] 的 bit5 对应 IRQ37。使能后，USART1 发出中断请求时，CPU 就可以进入 USART1_IRQHandler。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -5262,22 +5206,6 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void NVIC_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
-              },
-              {
-                "label": "设置中断优先级分组",
-                "anyOf": [
-                  "\\bNVIC_SetPriorityGrouping\\s*\\(\\s*(?:0[xX]0*)?[3-7][uU]?\\s*\\)",
-                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*[^;]*(?:0[xX]0*5[fF][aA]0[3-7]00|(?:\\b[3-7][uU]?\\s*<<\\s*(?:8|SCB_AIRCR_PRIGROUP_Pos))|0[xX]0*[3-7]00\\b)"
-                ],
-                "failHint": "用 NVIC_SetPriorityGrouping 设置分组，再设本通道优先级。"
-              },
-              {
-                "label": "配置 USART1 通道优先级",
-                "anyOf": [
-                  "\\bNVIC_SetPriority\\s*\\(\\s*(?:USART1_IRQn|37)\\s*,\\s*[^;]+\\)",
-                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:37[uU]?|USART1_IRQn)\\s*\\]\\s*=\\s*[^;]+;"
-                ],
-                "failHint": "给 USART1_IRQn 设置优先级，不能只使能通道。"
               },
               {
                 "label": "放行 USART1_IRQn（IRQ37）",
@@ -5512,7 +5440,7 @@
       {
         "id": "s6",
         "title": "配置 NVIC 并使能 TIM3_IRQn",
-        "detail": "在 NVIC_Config() 中选择优先级分组 2，设置抢占优先级 1、子优先级 0，使能 TIM3_IRQn。",
+        "detail": "在 NVIC_Config() 中使能 TIM3_IRQn（IRQ29）。",
         "whyOrder": "定时通知来自 TIM3 的更新请求，因此选 TIM3 通道。再让 NVIC 把请求交给 CPU，main() 要调用的初始化函数就齐了。"
       },
       {
@@ -5540,7 +5468,7 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。让定时器负责报时，主循环负责发送。",
         "overviewTips": "本路线共 6 步。头文件与发送标志 → 外设时钟与 GPIO 初始化 → USART1 与 TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t send_flag = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 10000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    uint8_t digit = '0';\n\n    GPIO_Config();\n    USART1_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) {\n        if (send_flag) {\n            send_flag = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, digit);\n            digit = (digit == '9') ? '0' : digit + 1;\n        }\n    }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        send_flag = 1;\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t send_flag = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 10000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    uint8_t digit = '0';\n\n    GPIO_Config();\n    USART1_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) {\n        if (send_flag) {\n            send_flag = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, digit);\n            digit = (digit == '9') ? '0' : digit + 1;\n        }\n    }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        send_flag = 1;\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -5735,7 +5663,7 @@
             "goal": "115200 bps，8-N-1，开启 USART1。TIM3 向上计数，PSC = 7199，ARR = 9999。装载后先清 UIF，再开更新中断并启动计数。",
             "contextNote": "手写完整函数 void USART1_Config(void) 和 void TIM3_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void USART1_Config(void) { USART_InitTypeDef usart; … } void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }",
-            "guideHint": "【思路引导】写完整函数 void USART1_Config(void) 和 void TIM3_Config(void)。115200 bps，8-N-1，开启 USART1。TIM3 向上计数，PSC = 7199，ARR = 9999。装载后先清 UIF，再开更新中断并启动计数。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 10000 拍，从 0 数到 9999 就够了。两个字段都要减 1。时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。分别写两个函数，USART1 只需查询发送，不开串口中断。写完记得闭合函数。",
+            "guideHint": "【思路引导】写完整函数 void USART1_Config(void) 和 void TIM3_Config(void)。115200 bps，8-N-1，开启 USART1。TIM3 向上计数，PSC = 7199，ARR = 9999。装载后先清 UIF，再开更新中断并启动计数。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 10000 拍，从 0 数到 9999 就够了。两个字段都要减 1。TIM_TimeBaseInit 会触发一次更新。先调用 TIM_ClearITPendingBit(TIM3, TIM_IT_Update) 清掉 UIF，再开更新中断，第一次中断才会等满一个周期。分别写两个函数，USART1 只需查询发送，不开串口中断。写完记得闭合函数。",
             "codeHint": {
               "summary": "完整函数的写法如 void USART1_Config(void) { USART_InitTypeDef usart; … } void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
@@ -5758,10 +5686,10 @@
                   "usage": "tim.TIM_Prescaler = 7200 - 1;\ntim.TIM_Period = 10000 - 1;\ntim.TIM_CounterMode = TIM_CounterMode_Up;\ntim.TIM_ClockDivision = TIM_CKD_DIV1;\nTIM_TimeBaseInit(TIM3, &tim);"
                 },
                 {
-                  "name": "TIM_ClearFlag",
-                  "signature": "void TIM_ClearFlag(TIM_TypeDef *TIMx, uint16_t TIM_FLAG)",
+                  "name": "TIM_ClearITPendingBit",
+                  "signature": "void TIM_ClearITPendingBit(TIM_TypeDef *TIMx, uint16_t TIM_IT)",
                   "role": "清初始化带来的更新标志。",
-                  "usage": "TIM_ClearFlag(TIM3, TIM_FLAG_Update);"
+                  "usage": "TIM_ClearITPendingBit(TIM3, TIM_IT_Update);"
                 },
                 {
                   "name": "TIM_ITConfig",
@@ -5777,7 +5705,7 @@
                 }
               ]
             },
-            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 10000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}",
+            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 10000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}",
             "passExplain": "装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
             "checks": [
               {
@@ -6205,7 +6133,7 @@
         "summary": "从时钟使能位开始，按位配置寄存器。让定时器负责报时，主循环负责发送。",
         "overviewTips": "本路线共 6 步。头文件与发送标志 → 外设时钟与 GPIO 初始化 → USART1 与 TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t send_flag = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 14);\n    RCC->APB1ENR |= (1u << 1);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid TIM3_Config(void)\n{\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 10000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM3_IRQn, 4u);\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    uint8_t digit = '0';\n\n    GPIO_Config();\n    USART1_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) {\n        if (send_flag) {\n            send_flag = 0;\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = digit;\n            digit = (digit == '9') ? '0' : digit + 1;\n        }\n    }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        send_flag = 1;\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t send_flag = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 14);\n    RCC->APB1ENR |= (1u << 1);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid TIM3_Config(void)\n{\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 10000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    uint8_t digit = '0';\n\n    GPIO_Config();\n    USART1_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) {\n        if (send_flag) {\n            send_flag = 0;\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = digit;\n            digit = (digit == '9') ? '0' : digit + 1;\n        }\n    }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        send_flag = 1;\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -6596,33 +6524,25 @@
           {
             "id": "reg-4",
             "title": "第 4 步：NVIC 中断配置",
-            "goal": "设置分组和优先级，使能 TIM3 中断通道。",
-            "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void NVIC_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void NVIC_Config(void)。设置分组和优先级，使能 TIM3 中断通道。外设提出请求后，内核还要放行 IRQ29，才能进入 TIM3_IRQHandler。中断号和外设名称里的数字是两回事。写完记得闭合函数。",
+            "goal": "使能 TIM3_IRQn（IRQ29），让 CPU 能响应 TIM3 的中断请求。",
+            "contextNote": "写完整函数 void NVIC_Config(void)。本题只有一路中断，函数内只需写一次 NVIC->ISER[0]。函数名可改，调用时要一致。",
+            "placeholder": "void NVIC_Config(void)\n{\n    /* 使能 TIM3_IRQn */\n}",
+            "guideHint": "【思路引导】TIM3_IRQn 的中断号是 29。每个 ISER 管 32 个通道，29 ÷ 32 的商是 0，余数是 29。在 NVIC_Config() 中给 ISER[0] 的 bit29 写 1。",
             "codeHint": {
-              "summary": "完整函数的写法如 void NVIC_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "在 void NVIC_Config(void) 的大括号内写一行，放行 TIM3_IRQn。",
               "items": [
-                {
-                  "name": "SCB->AIRCR 与 NVIC->IP[29]",
-                  "role": "分组 2 有 2 位抢占、2 位副优先级。示例取抢占 1、副优先级 0，内核函数接收右对齐的数值 4。",
-                  "usage": "NVIC_SetPriorityGrouping(5u);\nNVIC_SetPriority(TIM3_IRQn, 4u);",
-                  "bitDiagram": "AIRCR[10:8] / IP[7:4] → 101 / 0100",
-                  "bits": "AIRCR[10:8] / IP[7:4]",
-                  "value": "101 / 0100"
-                },
                 {
                   "name": "NVIC->ISER[0]",
                   "bitDiagram": "NVIC->ISER[0]\n位域  | bit29 → IRQ29\n------+----------------------------\n写法  | 写 1 使能，写 0 对其他通道无影响",
                   "bits": "bit29 → IRQ29",
                   "value": "写 1 使能，写 0 对其他通道无影响",
-                  "role": "每组装 32 个通道，29 除以 32 余 29。也可写 NVIC_EnableIRQ(TIM3_IRQn);",
+                  "role": "TIM3_IRQn 对应 IRQ29。给 bit29 写 1 使能该通道，其余位写 0 不影响其他通道。",
                   "usage": "NVIC->ISER[0] = (1u << 29);"
                 }
               ]
             },
-            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM3_IRQn, 4u);\n    NVIC->ISER[0] = (1u << 29);\n}",
-            "passExplain": "外设会提出请求，还要让内核允许对应通道，才能进入处理函数。",
+            "referenceCode": "void NVIC_Config(void)\n{\n    NVIC->ISER[0] = (1u << 29);\n}",
+            "passExplain": "NVIC->ISER[0] 的 bit29 对应 IRQ29。使能后，TIM3 发出中断请求时，CPU 就可以进入 TIM3_IRQHandler。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -6630,22 +6550,6 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void NVIC_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
-              },
-              {
-                "label": "设置中断优先级分组",
-                "anyOf": [
-                  "\\bNVIC_SetPriorityGrouping\\s*\\(\\s*(?:0[xX]0*)?[3-7][uU]?\\s*\\)",
-                  "\\bSCB\\s*->\\s*AIRCR\\s*=\\s*[^;]*(?:0[xX]0*5[fF][aA]0[3-7]00|(?:\\b[3-7][uU]?\\s*<<\\s*(?:8|SCB_AIRCR_PRIGROUP_Pos))|0[xX]0*[3-7]00\\b)"
-                ],
-                "failHint": "用 NVIC_SetPriorityGrouping 设置分组，再设本通道优先级。"
-              },
-              {
-                "label": "配置 TIM3 通道优先级",
-                "anyOf": [
-                  "\\bNVIC_SetPriority\\s*\\(\\s*(?:TIM3_IRQn|29)\\s*,\\s*[^;]+\\)",
-                  "\\bNVIC\\s*->\\s*IP\\s*\\[\\s*(?:29[uU]?|TIM3_IRQn)\\s*\\]\\s*=\\s*[^;]+;"
-                ],
-                "failHint": "给 TIM3_IRQn 设置优先级，不能只使能通道。"
               },
               {
                 "label": "放行 TIM3_IRQn（IRQ29）",
