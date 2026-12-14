@@ -669,9 +669,9 @@
     "flowSteps": [
       {
         "id": "s1",
-        "title": "引入头文件，声明初始化函数原型",
-        "detail": "写 #include \"stm32f10x.h\"，再声明 GPIO_Config()、EXTI_Config() 和 NVIC_Config() 的函数原型。",
-        "whyOrder": "按本题文件顺序，先用头文件引入外设定义，再列出函数接口。接下来从 GPIO_Config() 中的时钟设置写起。"
+        "title": "引入设备头文件",
+        "detail": "在文件开头写 #include \"stm32f10x.h\"。各初始化函数都直接定义在 main() 之前，无需提前写函数原型。",
+        "whyOrder": "GPIO_Config() 要用到头文件里的外设定义，所以先引入头文件，再在函数里开启时钟。"
       },
       {
         "id": "s2",
@@ -720,9 +720,9 @@
       "std": {
         "label": "固件库函数（标准外设库）",
         "summary": "用标准外设库填写结构体并调用初始化函数。用抢占优先级让第二个按键打断第一个。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI1、EXTI2 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOE | RCC_APB2Periph_AFIO, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0 | GPIO_Pin_1);\n\n    gpio.GPIO_Pin = GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_2;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOB, &gpio);\n}\n\nvoid EXTI_Config(void)\n{\n    EXTI_InitTypeDef exti;\n\n    GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource1);\n    exti.EXTI_Line = EXTI_Line1;\n    exti.EXTI_Mode = EXTI_Mode_Interrupt;\n    exti.EXTI_Trigger = EXTI_Trigger_Falling;\n    exti.EXTI_LineCmd = ENABLE;\n    EXTI_Init(&exti);\n    EXTI_ClearITPendingBit(EXTI_Line1);\n\n    GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource2);\n    exti.EXTI_Line = EXTI_Line2;\n    exti.EXTI_Mode = EXTI_Mode_Interrupt;\n    exti.EXTI_Trigger = EXTI_Trigger_Falling;\n    exti.EXTI_LineCmd = ENABLE;\n    EXTI_Init(&exti);\n    EXTI_ClearITPendingBit(EXTI_Line2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = EXTI1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n\n    nvic.NVIC_IRQChannel = EXTI2_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 0;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI_GetITStatus(EXTI_Line1) != RESET) {\n        EXTI_ClearITPendingBit(EXTI_Line1);\n        GPIO_WriteBit(GPIOE, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOE, GPIO_Pin_0));\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI_GetITStatus(EXTI_Line2) != RESET) {\n        EXTI_ClearITPendingBit(EXTI_Line2);\n        GPIO_WriteBit(GPIOE, GPIO_Pin_1, (BitAction)!GPIO_ReadOutputDataBit(GPIOE, GPIO_Pin_1));\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI1、EXTI2 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOE | RCC_APB2Periph_AFIO, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0 | GPIO_Pin_1);\n\n    gpio.GPIO_Pin = GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_2;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOB, &gpio);\n}\n\nvoid EXTI_Config(void)\n{\n    EXTI_InitTypeDef exti;\n\n    GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource1);\n    exti.EXTI_Line = EXTI_Line1;\n    exti.EXTI_Mode = EXTI_Mode_Interrupt;\n    exti.EXTI_Trigger = EXTI_Trigger_Falling;\n    exti.EXTI_LineCmd = ENABLE;\n    EXTI_Init(&exti);\n    EXTI_ClearITPendingBit(EXTI_Line1);\n\n    GPIO_EXTILineConfig(GPIO_PortSourceGPIOB, GPIO_PinSource2);\n    exti.EXTI_Line = EXTI_Line2;\n    exti.EXTI_Mode = EXTI_Mode_Interrupt;\n    exti.EXTI_Trigger = EXTI_Trigger_Falling;\n    exti.EXTI_LineCmd = ENABLE;\n    EXTI_Init(&exti);\n    EXTI_ClearITPendingBit(EXTI_Line2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = EXTI1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 2;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n\n    nvic.NVIC_IRQChannel = EXTI2_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 0;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI_GetITStatus(EXTI_Line1) != RESET) {\n        EXTI_ClearITPendingBit(EXTI_Line1);\n        GPIO_WriteBit(GPIOE, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOE, GPIO_Pin_0));\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI_GetITStatus(EXTI_Line2) != RESET) {\n        EXTI_ClearITPendingBit(EXTI_Line2);\n        GPIO_WriteBit(GPIOE, GPIO_Pin_1, (BitAction)!GPIO_ReadOutputDataBit(GPIOE, GPIO_Pin_1));\n    }\n}",
         "pitfalls": [
           "PR 写 1 清除。用 |= 可能把同时挂起的其他请求也清掉。",
           "按下是下降沿，选择双边沿会把松手也算一次。",
@@ -731,59 +731,20 @@
         "steps": [
           {
             "id": "std-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、EXTI 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、GPIOB、GPIOE、AFIO 的时钟。PA1、PB2 浮空输入，PE0、PE1 推挽，先灭灯。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOB、GPIOE、AFIO 挂在 APB2 上。多个开关用按位或合在一起。AFIO 负责把按键端口接到中断线，别漏掉它的时钟。按键已有外部上拉，输入脚用浮空模式。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);",
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
                   "signature": "#include \"stm32f10x.h\""
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "std-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、GPIOB、GPIOE、AFIO 的时钟。PA1、PB2 浮空输入，PE0、PE1 推挽，先灭灯。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOB、GPIOE、AFIO 挂在 APB2 上。多个开关用按位或合在一起。AFIO 负责把按键端口接到中断线，别漏掉它的时钟。按键已有外部上拉，输入脚用浮空模式。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
-              "items": [
+                },
                 {
                   "name": "RCC_APB2PeriphClockCmd",
                   "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
@@ -816,13 +777,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOE | RCC_APB2Periph_AFIO, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0 | GPIO_Pin_1);\n\n    gpio.GPIO_Pin = GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_2;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOB, &gpio);\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB | RCC_APB2Periph_GPIOE | RCC_APB2Periph_AFIO, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0 | GPIO_Pin_1);\n\n    gpio.GPIO_Pin = GPIO_Pin_1;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_2;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOB, &gpio);\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -940,8 +908,8 @@
             ]
           },
           {
-            "id": "std-3",
-            "title": "第 3 步：EXTI 配置",
+            "id": "std-2",
+            "title": "第 2 步：EXTI 配置",
             "goal": "PA1 → EXTI1，PB2 → EXTI2，开下降沿并清除旧请求。",
             "contextNote": "手写完整函数 void EXTI_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void EXTI_Config(void) { EXTI_InitTypeDef exti; … }",
@@ -1090,8 +1058,8 @@
             ]
           },
           {
-            "id": "std-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "std-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "使用分组 2，EXTI1 取抢占 2、副 0，EXTI2 取抢占 0、副 0，分别使能。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { NVIC_InitTypeDef nvic; … }",
@@ -1219,8 +1187,8 @@
             "forbid": []
           },
           {
-            "id": "std-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "std-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 EXTI1、EXTI2 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -1276,8 +1244,8 @@
             ]
           },
           {
-            "id": "std-6",
-            "title": "第 6 步：EXTI1、EXTI2 中断服务函数",
+            "id": "std-5",
+            "title": "第 5 步：EXTI1、EXTI2 中断服务函数",
             "goal": "EXTI1 和 EXTI2 各判断并清除自己的挂起位，分别翻转 PE0 和 PE1。",
             "contextNote": "在 main 结束后手写完整的 void EXTI1_IRQHandler(void) 和 void EXTI2_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void EXTI1_IRQHandler(void) { … } void EXTI2_IRQHandler(void) { … }",
@@ -1414,9 +1382,9 @@
       "reg": {
         "label": "直接操作寄存器",
         "summary": "从时钟使能位开始，按位配置寄存器。用抢占优先级让第二个按键打断第一个。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI1、EXTI2 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 4);\n    EXTI->IMR |= (1u << 1);\n    EXTI->FTSR |= (1u << 1);\n    EXTI->RTSR &= ~ (1u << 1);\n    EXTI->PR = (1u << 1);\n\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (1u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI1_IRQn, 8u);\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 1)) {\n        EXTI->PR = (1u << 1);\n        if (GPIOE->ODR & (1u << 0)) GPIOE->BRR = (1u << 0);\n        else GPIOE->BSRR = (1u << 0);\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        if (GPIOE->ODR & (1u << 1)) GPIOE->BRR = (1u << 1);\n        else GPIOE->BSRR = (1u << 1);\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → EXTI 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → EXTI1、EXTI2 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}\n\nvoid EXTI_Config(void)\n{\n    AFIO->EXTICR[0] &= ~(0xFu << 4);\n    EXTI->IMR |= (1u << 1);\n    EXTI->FTSR |= (1u << 1);\n    EXTI->RTSR &= ~ (1u << 1);\n    EXTI->PR = (1u << 1);\n\n    AFIO->EXTICR[0] &= ~(0xFu << 8);\n    AFIO->EXTICR[0] |= (1u << 8);\n    EXTI->IMR |= (1u << 2);\n    EXTI->FTSR |= (1u << 2);\n    EXTI->RTSR &= ~ (1u << 2);\n    EXTI->PR = (1u << 2);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(EXTI1_IRQn, 8u);\n    NVIC->ISER[0] = (1u << 7);\n\n    NVIC_SetPriority(EXTI2_IRQn, 0u);\n    NVIC->ISER[0] = (1u << 8);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    EXTI_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid EXTI1_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 1)) {\n        EXTI->PR = (1u << 1);\n        if (GPIOE->ODR & (1u << 0)) GPIOE->BRR = (1u << 0);\n        else GPIOE->BSRR = (1u << 0);\n    }\n}\n\nvoid EXTI2_IRQHandler(void)\n{\n    if (EXTI->PR & (1u << 2)) {\n        EXTI->PR = (1u << 2);\n        if (GPIOE->ODR & (1u << 1)) GPIOE->BRR = (1u << 1);\n        else GPIOE->BSRR = (1u << 1);\n    }\n}",
         "pitfalls": [
           "PR 写 1 清除。用 |= 可能把同时挂起的其他请求也清掉。",
           "按下是下降沿，选择双边沿会把松手也算一次。",
@@ -1425,61 +1393,22 @@
         "steps": [
           {
             "id": "reg-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、EXTI 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、GPIOB、GPIOE、AFIO 的时钟。PA1、PB2 浮空输入，PE0、PE1 推挽，先灭灯。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOB、GPIOE、AFIO 挂在 APB2 上。多个开关用按位或合在一起。AFIO 负责把按键端口接到中断线，别漏掉它的时钟。按键已有外部上拉，输入脚用浮空模式。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);",
-                  "bitDiagram": "设备头文件中的 IRQn → EXTI1、EXTI2 对应的中断编号",
-                  "bits": "设备头文件中的 IRQn",
-                  "value": "EXTI1、EXTI2 对应的中断编号"
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid EXTI_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "reg-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、GPIOB、GPIOE、AFIO 的时钟。PA1、PB2 浮空输入，PE0、PE1 推挽，先灭灯。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOB、GPIOE、AFIO 挂在 APB2 上。多个开关用按位或合在一起。AFIO 负责把按键端口接到中断线，别漏掉它的时钟。按键已有外部上拉，输入脚用浮空模式。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
-              "items": [
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
+                  "bitDiagram": "stm32f10x.h → RCC、GPIO 等外设定义",
+                  "bits": "引入头文件不涉及寄存器位。",
+                  "value": "无需写入寄存器。"
+                },
                 {
                   "name": "RCC->APB2ENR",
                   "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN | bit3 IOPBEN | bit6 IOPEEN | bit0 AFIOEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
@@ -1522,13 +1451,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 3) | (1u << 6) | (1u << 0);\n\n    GPIOE->CRL &= ~0x000000FFu;\n    GPIOE->CRL |= 0x00000033u;\n\n    GPIOE->BSRR = 0x0003u;\n\n    GPIOA->CRL &= ~0x000000F0u;\n    GPIOA->CRL |= 0x00000040u;\n\n    GPIOB->CRL &= ~0x00000F00u;\n    GPIOB->CRL |= 0x00000400u;\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -1636,8 +1572,8 @@
             ]
           },
           {
-            "id": "reg-3",
-            "title": "第 3 步：EXTI 配置",
+            "id": "reg-2",
+            "title": "第 2 步：EXTI 配置",
             "goal": "PA1 → EXTI1，PB2 → EXTI2，开下降沿并清除旧请求。",
             "contextNote": "手写完整函数 void EXTI_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void EXTI_Config(void) { … }",
@@ -1825,8 +1761,8 @@
             ]
           },
           {
-            "id": "reg-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "reg-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "使用分组 2，EXTI1 取抢占 2、副 0，EXTI2 取抢占 0、副 0，分别使能。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { … }",
@@ -1933,8 +1869,8 @@
             "forbid": []
           },
           {
-            "id": "reg-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "reg-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 EXTI1、EXTI2 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -1992,8 +1928,8 @@
             ]
           },
           {
-            "id": "reg-6",
-            "title": "第 6 步：EXTI1、EXTI2 中断服务函数",
+            "id": "reg-5",
+            "title": "第 5 步：EXTI1、EXTI2 中断服务函数",
             "goal": "EXTI1 和 EXTI2 各判断并清除自己的挂起位，分别翻转 PE0 和 PE1。",
             "contextNote": "在 main 结束后手写完整的 void EXTI1_IRQHandler(void) 和 void EXTI2_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void EXTI1_IRQHandler(void) { … } void EXTI2_IRQHandler(void) { … }",
@@ -4415,9 +4351,9 @@
     "flowSteps": [
       {
         "id": "s1",
-        "title": "引入头文件，声明初始化函数原型",
-        "detail": "写 #include \"stm32f10x.h\"，再声明 GPIO_Config()、USART1_Config() 和 NVIC_Config() 的函数原型。",
-        "whyOrder": "按本题文件顺序，先用头文件引入外设定义，再列出函数接口。接下来从 GPIO_Config() 中的时钟设置写起。"
+        "title": "引入设备头文件",
+        "detail": "在文件开头写 #include \"stm32f10x.h\"。各初始化函数都直接定义在 main() 之前，无需提前写函数原型。",
+        "whyOrder": "GPIO_Config() 要用到头文件里的外设定义，所以先引入头文件，再在函数里开启时钟。"
       },
       {
         "id": "s2",
@@ -4472,9 +4408,9 @@
       "std": {
         "label": "固件库函数（标准外设库）",
         "summary": "用标准外设库填写结构体并调用初始化函数。按字符控制一盏灯，收到什么就回送什么。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, ch);\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, ch);\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -4483,59 +4419,20 @@
         "steps": [
           {
             "id": "std-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、USART1 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、GPIOE、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。PE0 推挽，先置高灭灯。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);",
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
                   "signature": "#include \"stm32f10x.h\""
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "std-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、GPIOE、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。PE0 推挽，先置高灭灯。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
-              "items": [
+                },
                 {
                   "name": "RCC_APB2PeriphClockCmd",
                   "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
@@ -4568,13 +4465,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -4692,8 +4596,8 @@
             ]
           },
           {
-            "id": "std-3",
-            "title": "第 3 步：USART1 配置",
+            "id": "std-2",
+            "title": "第 2 步：USART1 配置",
             "goal": "9600 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。",
             "contextNote": "手写完整函数 void USART1_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void USART1_Config(void) { USART_InitTypeDef usart; … }",
@@ -4810,8 +4714,8 @@
             ]
           },
           {
-            "id": "std-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "std-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "设置分组和优先级，使能 USART1 中断通道。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { NVIC_InitTypeDef nvic; … }",
@@ -4896,8 +4800,8 @@
             "forbid": []
           },
           {
-            "id": "std-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "std-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 USART1 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -4953,8 +4857,8 @@
             ]
           },
           {
-            "id": "std-6",
-            "title": "第 6 步：USART1 中断服务函数",
+            "id": "std-5",
+            "title": "第 5 步：USART1 中断服务函数",
             "goal": "判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
             "contextNote": "在 main 结束后手写完整的 void USART1_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void USART1_IRQHandler(void) { … }",
@@ -5058,9 +4962,9 @@
       "reg": {
         "label": "直接操作寄存器",
         "summary": "从时钟使能位开始，按位配置寄存器。按字符控制一盏灯，收到什么就回送什么。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(USART1_IRQn, 4u);\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(USART1_IRQn, 4u);\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -5069,61 +4973,22 @@
         "steps": [
           {
             "id": "reg-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、USART1 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、GPIOE、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。PE0 推挽，先置高灭灯。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);",
-                  "bitDiagram": "设备头文件中的 IRQn → USART1 对应的中断编号",
-                  "bits": "设备头文件中的 IRQn",
-                  "value": "USART1 对应的中断编号"
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid USART1_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "reg-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、GPIOE、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。PE0 推挽，先置高灭灯。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、GPIOE、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。灯脚设为 50 MHz 通用推挽输出。先把灯脚置高，灯就全灭。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
-              "items": [
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
+                  "bitDiagram": "stm32f10x.h → RCC、GPIO 等外设定义",
+                  "bits": "引入头文件不涉及寄存器位。",
+                  "value": "无需写入寄存器。"
+                },
                 {
                   "name": "RCC->APB2ENR",
                   "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN | bit6 IOPEEN | bit14 USART1EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
@@ -5166,13 +5031,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6) | (1u << 14);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -5273,8 +5145,8 @@
             ]
           },
           {
-            "id": "reg-3",
-            "title": "第 3 步：USART1 配置",
+            "id": "reg-2",
+            "title": "第 2 步：USART1 配置",
             "goal": "9600 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。",
             "contextNote": "手写完整函数 void USART1_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void USART1_Config(void) { … }",
@@ -5354,8 +5226,8 @@
             ]
           },
           {
-            "id": "reg-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "reg-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "设置分组和优先级，使能 USART1 中断通道。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { … }",
@@ -5420,8 +5292,8 @@
             "forbid": []
           },
           {
-            "id": "reg-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "reg-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 USART1 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -5479,8 +5351,8 @@
             ]
           },
           {
-            "id": "reg-6",
-            "title": "第 6 步：USART1 中断服务函数",
+            "id": "reg-5",
+            "title": "第 5 步：USART1 中断服务函数",
             "goal": "判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
             "contextNote": "在 main 结束后手写完整的 void USART1_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void USART1_IRQHandler(void) { … }",

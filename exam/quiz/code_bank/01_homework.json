@@ -1329,13 +1329,13 @@
     ],
     "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。APB1 二分频，PCLK1 = 36 MHz，TIM3 输入时钟为 72 MHz。PA0 设为 50 MHz 通用推挽输出，初始为低。用 TIM3 内部时钟向上计数，每计满 2 秒，在更新中断中翻转 PA0 一次。写出时基计算、初始化及中断处理，主循环空转。",
     "flowPrompt": "请按本题从文件头到最后一个函数的手写顺序，排列下列模块。",
-    "flowHint": "先写声明和时钟，再确定 PA0 初态。算出 2 s 时基后，想想装载参数留下的 UIF 应在何时清除。main() 只初始化和等待。",
+    "flowHint": "先引入设备头文件、开启外设时钟，再确定 PA0 初态。算出 2 s 时基后，想想装载参数留下的 UIF 应在何时清除。main() 只初始化和等待。",
     "flowSteps": [
       {
         "id": "s1",
-        "title": "引入头文件，声明初始化函数原型",
-        "detail": "写 #include \"stm32f10x.h\"，再声明 GPIO_Config()、TIM3_Config() 和 NVIC_Config() 的函数原型。",
-        "whyOrder": "按本题文件顺序，先用头文件引入外设定义，再列出函数接口。接下来从 GPIO_Config() 中的时钟设置写起。"
+        "title": "引入设备头文件",
+        "detail": "在文件开头写 #include \"stm32f10x.h\"。各初始化函数都直接定义在 main() 之前，无需提前写函数原型。",
+        "whyOrder": "GPIO_Config() 要用到头文件里的外设定义，所以先引入头文件，再在函数里开启时钟。"
       },
       {
         "id": "s2",
@@ -1384,9 +1384,9 @@
       "std": {
         "label": "固件库函数（标准外设库）",
         "summary": "用标准外设库填写结构体并调用初始化函数。用 TIM3 更新中断定时改变 PA0 电平。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearFlag(TIM3, TIM_FLAG_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -1395,59 +1395,20 @@
         "steps": [
           {
             "id": "std-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、TIM3 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
                   "signature": "#include \"stm32f10x.h\""
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "std-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
-              "items": [
+                },
                 {
                   "name": "RCC_APB2PeriphClockCmd",
                   "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
@@ -1474,13 +1435,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -1553,8 +1521,8 @@
             ]
           },
           {
-            "id": "std-3",
-            "title": "第 3 步：TIM3 配置",
+            "id": "std-2",
+            "title": "第 2 步：TIM3 配置",
             "goal": "TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
             "contextNote": "手写完整函数 void TIM3_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }",
@@ -1686,8 +1654,8 @@
             ]
           },
           {
-            "id": "std-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "std-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "设置分组和优先级，使能 TIM3 中断通道。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { NVIC_InitTypeDef nvic; … }",
@@ -1772,8 +1740,8 @@
             "forbid": []
           },
           {
-            "id": "std-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "std-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 TIM3 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -1829,8 +1797,8 @@
             ]
           },
           {
-            "id": "std-6",
-            "title": "第 6 步：TIM3 中断服务函数",
+            "id": "std-5",
+            "title": "第 5 步：TIM3 中断服务函数",
             "goal": "判断并清更新请求。翻转 PA0。",
             "contextNote": "在 main 结束后手写完整的 void TIM3_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void TIM3_IRQHandler(void) { … }",
@@ -1910,9 +1878,9 @@
       "reg": {
         "label": "直接操作寄存器",
         "summary": "从时钟使能位开始，按位配置寄存器。用 TIM3 更新中断定时改变 PA0 电平。",
-        "overviewTips": "本路线共 6 步。头文件与初始化函数原型 → 外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
-        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);\n\nvoid GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}\n\nvoid TIM3_Config(void)\n{\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM3_IRQn, 5u);\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        GPIOA->ODR ^= (1u << 0);\n    }\n}",
+        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
+        "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}\n\nvoid TIM3_Config(void)\n{\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_SetPriorityGrouping(5u);\n    NVIC_SetPriority(TIM3_IRQn, 5u);\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        GPIOA->ODR ^= (1u << 0);\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -1921,61 +1889,22 @@
         "steps": [
           {
             "id": "reg-1",
-            "title": "第 1 步：头文件与初始化函数原型",
-            "goal": "引入设备头文件，声明 GPIO、TIM3 和 NVIC 的初始化函数。",
-            "contextNote": "从文件首行写 #include \"stm32f10x.h\"，接着写完整的初始化函数原型，如 void GPIO_Config(void);",
-            "placeholder": "写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void);",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，再完整写出初始化函数原型，如 void GPIO_Config(void); 本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
+            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件头先写 #include \"stm32f10x.h\"。接着完整写出初始化函数原型，如 void GPIO_Config(void); 这里不写函数体。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
               "items": [
                 {
-                  "name": "设备头文件与初始化函数原型",
-                  "role": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。原型用分号结尾。定义函数时把分号换成一对大括号，调用时只写函数名、圆括号和分号。",
-                  "usage": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
-                  "bitDiagram": "设备头文件中的 IRQn → TIM3 对应的中断编号",
-                  "bits": "设备头文件中的 IRQn",
-                  "value": "TIM3 对应的中断编号"
-                }
-              ]
-            },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void);\nvoid TIM3_Config(void);\nvoid NVIC_Config(void);",
-            "passExplain": "本题无需跨次保存软件状态。先列出初始化函数的名字，后面定义和调用时就能逐一对照。",
-            "checks": [
-              {
-                "label": "包含 STM32F10x 设备头文件",
-                "anyOf": [
-                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
-                ],
-                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
-              },
-              {
-                "label": "声明无参初始化函数原型",
-                "anyOf": [
-                  "\\b(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;"
-                ],
-                "failHint": "例如 void GPIO_Config(void); 名字可改，原型末尾要有分号。"
-              },
-              {
-                "label": "文件头只放全局定义或原型",
-                "anyOf": [
-                  "^(?!.*\\)\\s*\\{).*;$"
-                ],
-                "failHint": "把变量写在函数外，原型以分号结束，完整函数留到后续步骤。"
-              }
-            ],
-            "forbid": []
-          },
-          {
-            "id": "reg-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
-            "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
-              "items": [
+                  "name": "设备头文件",
+                  "role": "让编译器识别后面用到的外设名称和寄存器定义。",
+                  "usage": "#include \"stm32f10x.h\"",
+                  "bitDiagram": "stm32f10x.h → RCC、GPIO 等外设定义",
+                  "bits": "引入头文件不涉及寄存器位。",
+                  "value": "无需写入寄存器。"
+                },
                 {
                   "name": "RCC->APB2ENR",
                   "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
@@ -2010,13 +1939,20 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}",
             "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
             "checks": [
               {
+                "label": "包含 STM32F10x 设备头文件",
+                "anyOf": [
+                  "(?:^|\\s)#\\s*include\\s*\"stm32f10x\\.h\"(?=\\s|$)"
+                ],
+                "failHint": "写 #include \"stm32f10x.h\"，注意文件名、双引号和开头的 #。"
+              },
+              {
                 "label": "完整定义初始化函数",
                 "anyOf": [
-                  "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
+                  "^(?:(?:#\\s*include\\s*(?:\"[^\"]+\"|<[^>]+>)|(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*;)\\s*)+(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void GPIO_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
               },
@@ -2074,8 +2010,8 @@
             ]
           },
           {
-            "id": "reg-3",
-            "title": "第 3 步：TIM3 配置",
+            "id": "reg-2",
+            "title": "第 2 步：TIM3 配置",
             "goal": "TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
             "contextNote": "手写完整函数 void TIM3_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void TIM3_Config(void) { … }",
@@ -2227,8 +2163,8 @@
             ]
           },
           {
-            "id": "reg-4",
-            "title": "第 4 步：NVIC 中断配置",
+            "id": "reg-3",
+            "title": "第 3 步：NVIC 中断配置",
             "goal": "设置分组和优先级，使能 TIM3 中断通道。",
             "contextNote": "手写完整函数 void NVIC_Config(void)。可以自定函数名，后面调用时要同名。",
             "placeholder": "写完整函数 void NVIC_Config(void) { … }",
@@ -2293,8 +2229,8 @@
             "forbid": []
           },
           {
-            "id": "reg-5",
-            "title": "第 5 步：主函数与 while (1) 主循环",
+            "id": "reg-4",
+            "title": "第 4 步：主函数与 while (1) 主循环",
             "goal": "依次调用初始化函数，让主循环空转，等待 TIM3 中断。",
             "contextNote": "手写完整的 int main(void)，包括初始化调用和 while (1) { … }。",
             "placeholder": "请手写完整的 int main(void) { … while (1) { … } }，别漏掉初始化调用。",
@@ -2352,8 +2288,8 @@
             ]
           },
           {
-            "id": "reg-6",
-            "title": "第 6 步：TIM3 中断服务函数",
+            "id": "reg-5",
+            "title": "第 5 步：TIM3 中断服务函数",
             "goal": "判断并清更新请求。翻转 PA0。",
             "contextNote": "在 main 结束后手写完整的 void TIM3_IRQHandler(void)，不能嵌在 main 里。",
             "placeholder": "写完整入口 void TIM3_IRQHandler(void) { … }",
