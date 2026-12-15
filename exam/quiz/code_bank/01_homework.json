@@ -1329,7 +1329,7 @@
     ],
     "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。APB1 二分频，PCLK1 = 36 MHz，TIM3 输入时钟为 72 MHz。PA0 设为 50 MHz 通用推挽输出，初始为低。用 TIM3 内部时钟向上计数，每计满 2 秒，在更新中断中翻转 PA0 一次。写出时基计算、初始化及中断处理，主循环空转。",
     "flowPrompt": "请按本题从文件头到最后一个函数的手写顺序，排列下列模块。",
-    "flowHint": "先引入设备头文件、开启外设时钟，再确定 PA0 初态。算出 2 s 时基后，想想装载参数留下的 UIF 应在何时清除。main() 只初始化和等待。",
+    "flowHint": "先开 GPIOA 时钟，把 PA0 拉低。再开 TIM3 时钟，设置 2 s 时基。装载参数后，想想何时清 UIF 才能让第一次翻转等满 2 s。",
     "flowSteps": [
       {
         "id": "s1",
@@ -1339,9 +1339,9 @@
       },
       {
         "id": "s2",
-        "title": "开启 GPIOA 和 TIM3 时钟",
-        "detail": "在 GPIO_Config() 中打开 APB2 上的 GPIOA 时钟和 APB1 上的 TIM3 时钟。",
-        "whyOrder": "文件头已引入时钟控制位。先给两个外设开时钟，接下来才能设置灯脚和定时器。"
+        "title": "开启 GPIOA 时钟",
+        "detail": "在 GPIO_Config() 中只开启 APB2 上的 GPIOA 时钟。",
+        "whyOrder": "打开 GPIOA 时钟后，才能通过端口寄存器设置引脚模式。"
       },
       {
         "id": "s3",
@@ -1351,8 +1351,8 @@
       },
       {
         "id": "s4",
-        "title": "设置 TIM3 的 2 s 时基",
-        "detail": "在 TIM3_Config() 中选择内部时钟、向上计数。PSC = 7199，将 72 MHz 除以 7200 得到 10 kHz。ARR = 19999，从 0 数到 19999，共 20000 拍，耗时 2 s。",
+        "title": "开启 TIM3 时钟，设置 2 s 时基",
+        "detail": "在 TIM3_Config() 中先开启 APB1 上的 TIM3 时钟，再选择内部时钟、向上计数。PSC = 7199，将 72 MHz 除以 7200 得到 10 kHz。ARR = 19999，从 0 数到 19999，共 20000 拍，耗时 2 s。",
         "whyOrder": "灯脚初态已定。先装入分频值和计数上限，才能按目标周期启动。装载参数可能置位 UIF，接下来要清掉它。"
       },
       {
@@ -1384,9 +1384,9 @@
       "std": {
         "label": "固件库函数（标准外设库）",
         "summary": "用标准外设库填写结构体并调用初始化函数。用 TIM3 更新中断定时改变 PA0 电平。",
-        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
+        "overviewTips": "本路线共 5 步。头文件与 GPIO 初始化 → TIM3 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}\n\nvoid TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = TIM3_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 1;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM_GetITStatus(TIM3, TIM_IT_Update) != RESET) {\n        TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n        GPIO_WriteBit(GPIOA, GPIO_Pin_0, (BitAction)!GPIO_ReadOutputDataBit(GPIOA, GPIO_Pin_0));\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -1395,13 +1395,13 @@
         "steps": [
           {
             "id": "std-1",
-            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
-            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
-            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
+            "title": "第 1 步：头文件与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。只开启 GPIOA 时钟。PA0 推挽输出，初始拉低。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。这里仅处理 GPIOA 的时钟和引脚。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; /* 开 GPIOA 时钟，再配引脚 */ … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。先开启 APB2 上的 GPIOA 时钟，再配置引脚。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; /* 先开 GPIOA 时钟 */ … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
                 {
                   "name": "设备头文件",
@@ -1414,12 +1414,6 @@
                   "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
                   "role": "打开 APB2 上的 GPIOA 时钟。",
                   "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);"
-                },
-                {
-                  "name": "RCC_APB1PeriphClockCmd",
-                  "signature": "void RCC_APB1PeriphClockCmd(uint32_t RCC_APB1Periph, FunctionalState NewState)",
-                  "role": "打开 APB1 上的 TIM3 时钟。",
-                  "usage": "RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);"
                 },
                 {
                   "name": "GPIO_Init",
@@ -1435,8 +1429,8 @@
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}",
-            "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIO_ResetBits(GPIOA, GPIO_Pin_0);\n}",
+            "passExplain": "GPIOA 时钟已打开，引脚已就绪。接下来在 TIM3_Config() 里开启 TIM3 时钟。",
             "checks": [
               {
                 "label": "包含 STM32F10x 设备头文件",
@@ -1465,13 +1459,6 @@
                   "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
                 ],
                 "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOA 对应 bit2，要保留已经打开的时钟。"
-              },
-              {
-                "label": "开启 APB1 的 TIM3 时钟（bit1）",
-                "anyOf": [
-                  "\\bRCC_APB1PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
-                ],
-                "failHint": "检查 RCC_APB1PeriphClockCmd，TIM3 对应 bit1，要保留已经打开的时钟。"
               },
               {
                 "label": "把 GPIO_Pin 设为 GPIO_Pin_0",
@@ -1511,25 +1498,31 @@
             ],
             "forbid": [
               {
-                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOA)",
-                "message": "打开 APB2 上的 GPIOA 时钟。"
+                "pattern": "\\bRCC(?:_APB1PeriphClockCmd\\s*\\(|\\s*->\\s*APB1ENR\\s*\\|?=)",
+                "message": "GPIO_Config() 只开 APB2 上的 GPIOA 时钟。定时器时钟应在对应的定时器配置函数中开启。"
               },
               {
-                "pattern": "RCC_APB2PeriphClockCmd\\s*\\([^;]*(?:TIM3)",
-                "message": "打开 APB1 上的 TIM3 时钟。"
+                "pattern": "\\bRCC(?:_APB2PeriphClockCmd\\s*\\(|\\s*->\\s*APB2ENR\\s*\\|?=)[^;,]*(?:\\bRCC_APB2(?:Periph_USART1|ENR_USART1EN)\\b|\\b(?:16384|16388|16452|0[xX]0*40(?:00|04|44))[uUlL]*\\b|\\b1[uUlL]*\\s*<<\\s*14[uUlL]*\\b)",
+                "message": "GPIO_Config() 只开 GPIOA 时钟。USART1 时钟应在 USART1_Config() 中开启。"
               }
             ]
           },
           {
             "id": "std-2",
-            "title": "第 2 步：TIM3 配置",
-            "goal": "TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
-            "contextNote": "手写完整函数 void TIM3_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }",
-            "guideHint": "【思路引导】写完整函数 void TIM3_Config(void)。TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。TIM_TimeBaseInit 会触发一次更新。先调用 TIM_ClearITPendingBit(TIM3, TIM_IT_Update) 清掉 UIF，再开更新中断，第一次中断才会等满一个周期。72000−1 超过 16 位上限。还可用 36000−1 配 4000−1。写完记得闭合函数。",
+            "title": "第 2 步：TIM3 时钟与配置",
+            "goal": "在 TIM3_Config() 中先开启 APB1 上的 TIM3 时钟，再设置向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
+            "contextNote": "手写完整函数 void TIM3_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; /* 开 TIM3 时钟，再配时基 */ … }",
+            "guideHint": "【思路引导】写完整函数 void TIM3_Config(void)。在 TIM3_Config() 中先开启 APB1 上的 TIM3 时钟，再设置向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。TIM_TimeBaseInit 会触发一次更新。先调用 TIM_ClearITPendingBit(TIM3, TIM_IT_Update) 清掉 UIF，再开更新中断，第一次中断才会等满一个周期。72000−1 超过 16 位上限。还可用 36000−1 配 4000−1。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
+              "summary": "完整函数的写法如 void TIM3_Config(void) { TIM_TimeBaseInitTypeDef tim = {0}; RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE); … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
+                {
+                  "name": "RCC_APB1PeriphClockCmd",
+                  "signature": "void RCC_APB1PeriphClockCmd(uint32_t RCC_APB1Periph, FunctionalState NewState)",
+                  "role": "在 TIM3_Config() 中打开 APB1 上的 TIM3 时钟，再设置时基。",
+                  "usage": "RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);"
+                },
                 {
                   "name": "TIM_TimeBaseInit",
                   "signature": "void TIM_TimeBaseInit(TIM_TypeDef *TIMx, TIM_TimeBaseInitTypeDef *init)",
@@ -1556,8 +1549,8 @@
                 }
               ]
             },
-            "referenceCode": "void TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}",
-            "passExplain": "装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
+            "referenceCode": "void TIM3_Config(void)\n{\n    TIM_TimeBaseInitTypeDef tim = {0};\n\n    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM3, ENABLE);\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    tim.TIM_Prescaler = 7200 - 1;\n    tim.TIM_Period = 20000 - 1;\n    tim.TIM_CounterMode = TIM_CounterMode_Up;\n    tim.TIM_ClockDivision = TIM_CKD_DIV1;\n    TIM_TimeBaseInit(TIM3, &tim);\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM_ClearITPendingBit(TIM3, TIM_IT_Update);\n    TIM_ITConfig(TIM3, TIM_IT_Update, ENABLE);\n    TIM_Cmd(TIM3, ENABLE);\n}",
+            "passExplain": "TIM3 时钟已开启，时基参数已写入。装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -1572,6 +1565,13 @@
                   "\\{\\s*.*?\\bTIM_TimeBaseInitTypeDef\\s+[A-Za-z_]\\w*\\s*(?:=[^;]+)?;"
                 ],
                 "failHint": "在函数体里先写 TIM_TimeBaseInitTypeDef tim = {0}; 变量名可以自定。"
+              },
+              {
+                "label": "在 TIM3_Config() 中开启 APB1 的 TIM3 时钟（bit1）",
+                "anyOf": [
+                  "\\bvoid\\s+(?!(?:GPIO|USART1)_Config\\b)\\w+\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{[^{}]*\\})*?\\bRCC_APB1PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)(?=[^{}]*\\bTIM_Prescaler\\b)(?=[^{}]*\\bTIM_Period\\b)"
+                ],
+                "failHint": "在 TIM3_Config() 内先用 RCC_APB1PeriphClockCmd 开启 TIM3 时钟（APB1 bit1），再设置时基。"
               },
               {
                 "label": "预分频数减 1 写入 PSC",
@@ -1650,6 +1650,10 @@
               {
                 "pattern": "\\b(?:72000|71999|0[xX]0*11940|0[xX]0*1193[fF])[uUlL]*\\b",
                 "message": "72000-1 得到 71999，超过 16 位上限 65535，会截断。请改用 7200-1，并重新配对 ARR。"
+              },
+              {
+                "pattern": "RCC_APB2PeriphClockCmd\\s*\\([^;]*TIM3",
+                "message": "TIM3 挂在 APB1 上。请在 TIM3_Config() 中使用 RCC_APB1PeriphClockCmd 开时钟。"
               }
             ]
           },
@@ -1878,9 +1882,9 @@
       "reg": {
         "label": "直接操作寄存器",
         "summary": "从时钟使能位开始，按位配置寄存器。用 TIM3 更新中断定时改变 PA0 电平。",
-        "overviewTips": "本路线共 5 步。头文件、外设时钟与 GPIO 初始化 → TIM3 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
+        "overviewTips": "本路线共 5 步。头文件与 GPIO 初始化 → TIM3 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → TIM3 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}\n\nvoid TIM3_Config(void)\n{\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        GPIOA->ODR ^= (1u << 0);\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}\n\nvoid TIM3_Config(void)\n{\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}\n\nvoid NVIC_Config(void)\n{\n    /* 允许 TIM3 的中断请求送到处理器。 */\n    NVIC->ISER[0] = (1u << 29);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    TIM3_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid TIM3_IRQHandler(void)\n{\n    /* 确认更新，清 UIF，只翻转 PA0。 */\n    if (TIM3->SR & 1u) {\n        TIM3->SR = (uint16_t)~1u;\n        GPIOA->ODR ^= (1u << 0);\n    }\n}",
         "pitfalls": [
           "计数从 0 开始，PSC 和 ARR 都要减 1。",
           "先清初始化产生的 UIF 再允许更新中断，否则第一段可能不满。",
@@ -1889,13 +1893,13 @@
         "steps": [
           {
             "id": "reg-1",
-            "title": "第 1 步：头文件、外设时钟与 GPIO 初始化",
-            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。开启 GPIOA、TIM3 的时钟。PA0 推挽输出，初始拉低。",
-            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { … }",
-            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA 挂在 APB2 上。TIM3 另挂在 APB1 上。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
+            "title": "第 1 步：头文件与 GPIO 初始化",
+            "goal": "先写 #include \"stm32f10x.h\"，无需单独写函数原型。只开启 GPIOA 时钟。PA0 推挽输出，初始拉低。",
+            "contextNote": "先写 #include \"stm32f10x.h\"。初始化函数都定义在 main() 之前，无需提前写函数原型。手写完整函数 void GPIO_Config(void)。这里仅处理 GPIOA 的时钟和引脚。可以自定函数名，后面调用时要同名。",
+            "placeholder": "先写 #include \"stm32f10x.h\"，省去函数原型，直接写完整函数 void GPIO_Config(void) { /* 开 GPIOA 时钟，再配引脚 */ … }",
+            "guideHint": "【思路引导】先写 #include \"stm32f10x.h\"，不用单列函数原型，接着写完整函数 void GPIO_Config(void)。先开启 APB2 上的 GPIOA 时钟，再配置引脚。灯脚设为 50 MHz 通用推挽输出。PA0 初始拉低。写完记得闭合函数。",
             "codeHint": {
-              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "文件开头先写 #include \"stm32f10x.h\"。完整函数的写法如 void GPIO_Config(void) { /* 先开 GPIOA 时钟 */ … }。按下方位图核对每个字段。",
               "items": [
                 {
                   "name": "设备头文件",
@@ -1912,14 +1916,6 @@
                   "value": "对应位写 1，其他位保持",
                   "role": "打开 APB2 上的 GPIOA 时钟。",
                   "usage": "RCC->APB2ENR |= (1u << 2);"
-                },
-                {
-                  "name": "RCC->APB1ENR",
-                  "bitDiagram": "RCC->APB1ENR\n位域  | bit1 TIM3EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
-                  "bits": "bit1 TIM3EN",
-                  "value": "对应位写 1，其他位保持",
-                  "role": "打开 APB1 上的 TIM3 时钟。",
-                  "usage": "RCC->APB1ENR |= (1u << 1);"
                 },
                 {
                   "name": "GPIOA->CRL",
@@ -1939,8 +1935,8 @@
                 }
               ]
             },
-            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    /* GPIOA 在 APB2，TIM3 在 APB1，分别打开两个时钟。 */\n    RCC->APB2ENR |= (1u << 2);\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}",
-            "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
+            "referenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2);\n\n    /* 每个脚占四位，只把 PA0 设为 50 MHz 推挽输出。 */\n    GPIOA->CRL &= ~0x0000000Fu;\n    GPIOA->CRL |= 0x00000003u;\n\n    /* 先拉低 PA0，第一次计满后变高。 */\n    GPIOA->BRR = 0x0001u;\n}",
+            "passExplain": "GPIOA 时钟已打开，引脚已就绪。接下来在 TIM3_Config() 里开启 TIM3 时钟。",
             "checks": [
               {
                 "label": "包含 STM32F10x 设备头文件",
@@ -1962,13 +1958,6 @@
                   "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
                 ],
                 "failHint": "检查 RCC->APB2ENR，GPIOA 对应 bit2，要保留已经打开的时钟。"
-              },
-              {
-                "label": "开启 APB1 的 TIM3 时钟（bit1）",
-                "anyOf": [
-                  "\\bRCC\\b\\s*\\->\\s*\\bAPB1ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
-                ],
-                "failHint": "检查 RCC->APB1ENR，TIM3 对应 bit1，要保留已经打开的时钟。"
               },
               {
                 "label": "只清 GPIOA->CRL 的 [3:0]",
@@ -1996,12 +1985,12 @@
             ],
             "forbid": [
               {
-                "pattern": "APB1ENR\\s*[^;]*(?:GPIOA)",
-                "message": "打开 APB2 上的 GPIOA 时钟。"
+                "pattern": "\\bRCC(?:_APB1PeriphClockCmd\\s*\\(|\\s*->\\s*APB1ENR\\s*\\|?=)",
+                "message": "GPIO_Config() 只开 APB2 上的 GPIOA 时钟。定时器时钟应在对应的定时器配置函数中开启。"
               },
               {
-                "pattern": "APB2ENR\\s*[^;]*(?:TIM3)",
-                "message": "打开 APB1 上的 TIM3 时钟。"
+                "pattern": "\\bRCC(?:_APB2PeriphClockCmd\\s*\\(|\\s*->\\s*APB2ENR\\s*\\|?=)[^;,]*(?:\\bRCC_APB2(?:Periph_USART1|ENR_USART1EN)\\b|\\b(?:16384|16388|16452|0[xX]0*40(?:00|04|44))[uUlL]*\\b|\\b1[uUlL]*\\s*<<\\s*14[uUlL]*\\b)",
+                "message": "GPIO_Config() 只开 GPIOA 时钟。USART1 时钟应在 USART1_Config() 中开启。"
               },
               {
                 "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRL\\b\\s*=\\s*0[xX]",
@@ -2011,14 +2000,22 @@
           },
           {
             "id": "reg-2",
-            "title": "第 2 步：TIM3 配置",
-            "goal": "TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
-            "contextNote": "手写完整函数 void TIM3_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void TIM3_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void TIM3_Config(void)。TIM3 向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。72000−1 超过 16 位上限。还可用 36000−1 配 4000−1。写完记得闭合函数。",
+            "title": "第 2 步：TIM3 时钟与配置",
+            "goal": "在 TIM3_Config() 中先开启 APB1 上的 TIM3 时钟，再设置向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。",
+            "contextNote": "手写完整函数 void TIM3_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void TIM3_Config(void) { /* 开 TIM3 时钟，再配时基 */ … }",
+            "guideHint": "【思路引导】写完整函数 void TIM3_Config(void)。在 TIM3_Config() 中先开启 APB1 上的 TIM3 时钟，再设置向上计数，PSC = 7199，ARR = 19999。装载后先清 UIF，再开更新中断并启动计数。72 MHz 除以 7200 等于 10 kHz，一拍 0.1 ms。要等 20000 拍，从 0 数到 19999 就够了。两个字段都要减 1。时基初始化相当于手动更新了一次。若先允许中断，处理器可能立刻响应，第一段时间就短了。72000−1 超过 16 位上限。还可用 36000−1 配 4000−1。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void TIM3_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "完整函数的写法如 void TIM3_Config(void) { RCC->APB1ENR |= (1u << 1); … }。按下方位图核对每个字段。",
               "items": [
+                {
+                  "name": "RCC->APB1ENR",
+                  "bitDiagram": "RCC->APB1ENR\n位域  | bit1 TIM3EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit1 TIM3EN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "在 TIM3_Config() 中打开 APB1 上的 TIM3 时钟，再设置时基。",
+                  "usage": "RCC->APB1ENR |= (1u << 1);"
+                },
                 {
                   "name": "TIM3->PSC",
                   "bitDiagram": "TIM3->PSC\n位域  | [15:0]\n------+----------------------------\n写法  | 7199",
@@ -2077,8 +2074,8 @@
                 }
               ]
             },
-            "referenceCode": "void TIM3_Config(void)\n{\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}",
-            "passExplain": "装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
+            "referenceCode": "void TIM3_Config(void)\n{\n    RCC->APB1ENR |= (1u << 1);\n\n    /* 72 MHz / 7200 = 10 kHz，20000 拍正好 2 秒。 */\n    TIM3->PSC = 7200 - 1;\n    TIM3->ARR = 20000 - 1;\n    TIM3->CR1 &= ~(1u << 4);\n    TIM3->EGR = 1u;\n\n    /* 清掉装载时基引起的标志，再允许中断并开始计时。 */\n    TIM3->SR = (uint16_t)~1u;\n    TIM3->DIER |= 1u;\n    TIM3->CR1 |= 1u;\n}",
+            "passExplain": "TIM3 时钟已开启，时基参数已写入。装载时基也会产生更新标志。先清标志，第一次中断才会等满一个周期。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -2086,6 +2083,13 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void TIM3_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
+              },
+              {
+                "label": "在 TIM3_Config() 中开启 APB1 的 TIM3 时钟（bit1）",
+                "anyOf": [
+                  "\\bvoid\\s+(?!(?:GPIO|USART1)_Config\\b)\\w+\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{[^{}]*\\})*?\\bRCC\\b\\s*\\->\\s*\\bAPB1ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|\\bRCC_APB1ENR_TIM3EN\\b|\\bRCC_APB1Periph_TIM3\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:2|0[xX]0*2)[uU]?[lL]?\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:1|0[xX]0*1)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;(?=[^{}]*\\bPSC\\b)(?=[^{}]*\\bARR\\b)"
+                ],
+                "failHint": "在 TIM3_Config() 内先用 RCC->APB1ENR 开启 TIM3 时钟（APB1 bit1），再设置时基。"
               },
               {
                 "label": "预分频数减 1 写入 PSC",
@@ -2159,6 +2163,10 @@
               {
                 "pattern": "\\b(?:72000|71999|0[xX]0*11940|0[xX]0*1193[fF])[uUlL]*\\b",
                 "message": "72000-1 得到 71999，超过 16 位上限 65535，会截断。请改用 7200-1，并重新配对 ARR。"
+              },
+              {
+                "pattern": "APB2ENR\\s*[^;]*TIM3",
+                "message": "TIM3 挂在 APB1 上。请在 TIM3_Config() 中使用 RCC->APB1ENR 开时钟。"
               }
             ]
           },
@@ -2353,7 +2361,7 @@
     ],
     "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。USART1 默认 PA9 发、PA10 收，115200 bps，8 位数据、无校验、1 位停止位。电脑连续发送两个原始数据字节。每次 RXNE 中断只取一个，第一字节要保留到下一次中断。凑齐后用 uint16_t sum 求和，等待 TXE，先发高字节，再等 TXE 发低字节，之后接收下一组。禁止轮询等待接收。",
     "flowPrompt": "请按本题从文件头到最后一个函数的手写顺序，排列下列模块。",
-    "flowHint": "一个 RXNE 请求只取一个字节。先想好第一次收到的数据存在哪里，再区分串口和 NVIC 两处使能。凑齐两字节后，每发一个字节都要重新看 TXE。",
+    "flowHint": "先准备两字节缓冲区。开 GPIOA 时钟配好收发脚，再开 USART1 时钟、配置串口和接收中断，最后由 NVIC 放行。收满两个字节后，每发一个字节都要重新看 TXE。",
     "flowSteps": [
       {
         "id": "s1",
@@ -2363,9 +2371,9 @@
       },
       {
         "id": "s2",
-        "title": "开启 GPIOA 和 USART1 时钟",
-        "detail": "在 GPIO_Config() 中打开 APB2 上的 GPIOA 和 USART1 时钟。",
-        "whyOrder": "头文件提供时钟控制位。先开时钟，才能设置串口引脚和 USART1 的通信参数。"
+        "title": "开启 GPIOA 时钟",
+        "detail": "在 GPIO_Config() 中只开启 APB2 上的 GPIOA 时钟。",
+        "whyOrder": "打开 GPIOA 时钟后，才能通过端口寄存器设置引脚模式。"
       },
       {
         "id": "s3",
@@ -2375,8 +2383,8 @@
       },
       {
         "id": "s4",
-        "title": "配置并开启 USART1（115200 bps，8-N-1）",
-        "detail": "在 USART1_Config() 中设置 115200 bps、8 位数据、无校验、1 位停止位，使能发送和接收，再开启 USART1。",
+        "title": "开启 USART1 时钟，配置并使能串口（115200 bps，8-N-1）",
+        "detail": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 115200 bps、8 位数据、无校验、1 位停止位，使能发送和接收，再开启 USART1。",
         "whyOrder": "引脚已就绪。先让串口按与电脑一致的格式收发，再指定收到字节时怎样通知 CPU。"
       },
       {
@@ -2414,9 +2422,9 @@
       "std": {
         "label": "固件库函数（标准外设库）",
         "summary": "用标准外设库填写结构体并调用初始化函数。分两次中断接收两个无符号字节，返回 16 位和。",
-        "overviewTips": "本路线共 6 步。头文件与两字节接收缓冲区与计数器 → 外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
+        "overviewTips": "本路线共 6 步。头文件与两字节接收缓冲区与计数器 → GPIO 初始化 → USART1 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum >> 8));\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum >> 8));\n            while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n            USART_SendData(USART1, (uint8_t)(sum & 0xFF));\n        }\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -2477,19 +2485,19 @@
           },
           {
             "id": "std-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。写完记得闭合函数。",
+            "title": "第 2 步：GPIO 初始化",
+            "goal": "只开启 GPIOA 时钟。PA9 复用推挽、PA10 浮空输入。",
+            "contextNote": "手写完整函数 void GPIO_Config(void)。这里仅处理 GPIOA 的时钟和引脚。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void GPIO_Config(void) { GPIO_InitTypeDef gpio; /* 开 GPIOA 时钟，再配引脚 */ … }",
+            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。先开启 APB2 上的 GPIOA 时钟，再配置引脚。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
+              "summary": "完整函数的写法如 void GPIO_Config(void) { GPIO_InitTypeDef gpio; /* 先开 GPIOA 时钟 */ … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
                 {
                   "name": "RCC_APB2PeriphClockCmd",
                   "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
-                  "role": "打开 APB2 上的 GPIOA、USART1 时钟。",
-                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);"
+                  "role": "打开 APB2 上的 GPIOA 时钟。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);"
                 },
                 {
                   "name": "GPIO_Init",
@@ -2505,8 +2513,8 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}",
-            "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
+            "referenceCode": "void GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}",
+            "passExplain": "GPIOA 时钟已打开，引脚已就绪。接下来在 USART1_Config() 里开启 USART1 时钟。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -2532,16 +2540,9 @@
               {
                 "label": "开启 APB2 的 GPIOA 时钟（bit2）",
                 "anyOf": [
-                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
+                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
                 ],
                 "failHint": "检查 RCC_APB2PeriphClockCmd，GPIOA 对应 bit2，要保留已经打开的时钟。"
-              },
-              {
-                "label": "开启 APB2 的 USART1 时钟（bit14）",
-                "anyOf": [
-                  "\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)"
-                ],
-                "failHint": "检查 RCC_APB2PeriphClockCmd，USART1 对应 bit14，要保留已经打开的时钟。"
               },
               {
                 "label": "把 GPIO_Pin 设为 GPIO_Pin_9",
@@ -2588,21 +2589,31 @@
             ],
             "forbid": [
               {
-                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*(?:GPIOA|USART1)",
-                "message": "打开 APB2 上的 GPIOA、USART1 时钟。"
+                "pattern": "\\bRCC(?:_APB1PeriphClockCmd\\s*\\(|\\s*->\\s*APB1ENR\\s*\\|?=)",
+                "message": "GPIO_Config() 只开 APB2 上的 GPIOA 时钟。定时器时钟应在对应的定时器配置函数中开启。"
+              },
+              {
+                "pattern": "\\bRCC(?:_APB2PeriphClockCmd\\s*\\(|\\s*->\\s*APB2ENR\\s*\\|?=)[^;,]*(?:\\bRCC_APB2(?:Periph_USART1|ENR_USART1EN)\\b|\\b(?:16384|16388|16452|0[xX]0*40(?:00|04|44))[uUlL]*\\b|\\b1[uUlL]*\\s*<<\\s*14[uUlL]*\\b)",
+                "message": "GPIO_Config() 只开 GPIOA 时钟。USART1 时钟应在 USART1_Config() 中开启。"
               }
             ]
           },
           {
             "id": "std-3",
-            "title": "第 3 步：USART1 配置",
-            "goal": "115200 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。",
-            "contextNote": "手写完整函数 void USART1_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void USART1_Config(void) { USART_InitTypeDef usart; … }",
-            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。115200 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。写完记得闭合函数。",
+            "title": "第 3 步：USART1 时钟与配置",
+            "goal": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 115200 bps，8-N-1，使能串口。打开 RXNE 接收中断。",
+            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void USART1_Config(void) { USART_InitTypeDef usart; /* 开 USART1 时钟，再配串口 */ … }",
+            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 115200 bps，8-N-1，使能串口。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void USART1_Config(void) { USART_InitTypeDef usart; … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
+              "summary": "完整函数的写法如 void USART1_Config(void) { USART_InitTypeDef usart; RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE); … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
               "items": [
+                {
+                  "name": "RCC_APB2PeriphClockCmd",
+                  "signature": "void RCC_APB2PeriphClockCmd(uint32_t RCC_APB2Periph, FunctionalState NewState)",
+                  "role": "在 USART1_Config() 中打开 APB2 上的 USART1 时钟，再配置波特率。",
+                  "usage": "RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);"
+                },
                 {
                   "name": "USART_Init",
                   "signature": "void USART_Init(USART_TypeDef *USARTx, USART_InitTypeDef *init)",
@@ -2623,8 +2634,8 @@
                 }
               ]
             },
-            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}",
-            "passExplain": "先约定通信格式，再让串口在每个字节到达时向内核发请求。",
+            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 115200;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}",
+            "passExplain": "USART1 时钟已开启，波特率和收发格式已设好。开启 RXNE 中断后，每收到一个字节，串口就能向内核发出请求。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -2639,6 +2650,13 @@
                   "\\{\\s*.*?\\bUSART_InitTypeDef\\s+[A-Za-z_]\\w*\\s*(?:=[^;]+)?;"
                 ],
                 "failHint": "在函数体里先写 USART_InitTypeDef usart; 变量名可以自定。"
+              },
+              {
+                "label": "在 USART1_Config() 中开启 APB2 的 USART1 时钟（bit14）",
+                "anyOf": [
+                  "\\bvoid\\s+(?!(?:GPIO|TIM[23])_Config\\b)\\w+\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{[^{}]*\\})*?\\bRCC_APB2PeriphClockCmd\\b\\s*\\(\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;,&]*,\\s*\\bENABLE\\b\\s*\\)(?=[^{}]*\\bUSART_BaudRate\\b)"
+                ],
+                "failHint": "在 USART1_Config() 内先用 RCC_APB2PeriphClockCmd 开启 USART1 时钟（APB2 bit14），再设置波特率。"
               },
               {
                 "label": "把 USART_BaudRate 设为 115200",
@@ -2708,6 +2726,10 @@
               {
                 "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
                 "message": "本题轮询 TXE 发送，不开启发送空中断。"
+              },
+              {
+                "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*USART1",
+                "message": "USART1 挂在 APB2 上。请在 USART1_Config() 中使用 RCC_APB2PeriphClockCmd 开时钟。"
               }
             ]
           },
@@ -2957,9 +2979,9 @@
       "reg": {
         "label": "直接操作寄存器",
         "summary": "从时钟使能位开始，按位配置寄存器。分两次中断接收两个无符号字节，返回 16 位和。",
-        "overviewTips": "本路线共 6 步。头文件与两字节接收缓冲区与计数器 → 外设时钟与 GPIO 初始化 → USART1 配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
+        "overviewTips": "本路线共 6 步。头文件与两字节接收缓冲区与计数器 → GPIO 初始化 → USART1 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */\n\n/* __STEP_6__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 14);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum >> 8);\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum & 0xFF);\n        }\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nstatic volatile uint8_t rx_buf[2];\nstatic volatile uint8_t rx_cnt = 0;\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        rx_buf[rx_cnt++] = ch;\n        if (rx_cnt == 2) {\n            uint16_t sum = (uint16_t)rx_buf[0] + rx_buf[1];\n            rx_cnt = 0;\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum >> 8);\n            while ((USART1->SR & 0x0080u) == 0) { }\n            USART1->DR = (uint8_t)(sum & 0xFF);\n        }\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
           "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
@@ -3022,21 +3044,21 @@
           },
           {
             "id": "reg-2",
-            "title": "第 2 步：外设时钟与 GPIO 初始化",
-            "goal": "开启 GPIOA、USART1 的时钟。PA9 复用推挽、PA10 浮空输入。",
-            "contextNote": "手写完整函数 void GPIO_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void GPIO_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。没有时钟，外设就不能按程序工作。先找总线，GPIOA、USART1 挂在 APB2 上。多个开关用按位或合在一起。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。写完记得闭合函数。",
+            "title": "第 2 步：GPIO 初始化",
+            "goal": "只开启 GPIOA 时钟。PA9 复用推挽、PA10 浮空输入。",
+            "contextNote": "手写完整函数 void GPIO_Config(void)。这里仅处理 GPIOA 的时钟和引脚。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void GPIO_Config(void) { /* 开 GPIOA 时钟，再配引脚 */ … }",
+            "guideHint": "【思路引导】写完整函数 void GPIO_Config(void)。先开启 APB2 上的 GPIOA 时钟，再配置引脚。PA9 让串口驱动，选 50 MHz 复用推挽。PA10 只收信号，选浮空输入。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void GPIO_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "完整函数的写法如 void GPIO_Config(void) { /* 先开 GPIOA 时钟 */ … }。按下方位图核对每个字段。",
               "items": [
                 {
                   "name": "RCC->APB2ENR",
-                  "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN | bit14 USART1EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
-                  "bits": "bit2 IOPAEN | bit14 USART1EN",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit2 IOPAEN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit2 IOPAEN",
                   "value": "对应位写 1，其他位保持",
-                  "role": "打开 APB2 上的 GPIOA、USART1 时钟。",
-                  "usage": "RCC->APB2ENR |= (1u << 2) | (1u << 14);"
+                  "role": "打开 APB2 上的 GPIOA 时钟。",
+                  "usage": "RCC->APB2ENR |= (1u << 2);"
                 },
                 {
                   "name": "GPIOA->CRH",
@@ -3056,8 +3078,8 @@
                 }
               ]
             },
-            "referenceCode": "void GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 14);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}",
-            "passExplain": "让引脚先处在正确的电平和模式，再接通外设信号。",
+            "referenceCode": "void GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2);\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}",
+            "passExplain": "GPIOA 时钟已打开，引脚已就绪。接下来在 USART1_Config() 里开启 USART1 时钟。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -3069,16 +3091,9 @@
               {
                 "label": "开启 APB2 的 GPIOA 时钟（bit2）",
                 "anyOf": [
-                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
+                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bRCC_APB2ENR_IOPAEN\\b|\\bRCC_APB2Periph_GPIOA\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
                 ],
                 "failHint": "检查 RCC->APB2ENR，GPIOA 对应 bit2，要保留已经打开的时钟。"
-              },
-              {
-                "label": "开启 APB2 的 USART1 时钟（bit14）",
-                "anyOf": [
-                  "\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;"
-                ],
-                "failHint": "检查 RCC->APB2ENR，USART1 对应 bit14，要保留已经打开的时钟。"
               },
               {
                 "label": "只清 GPIOA->CRH 的 [7:4]",
@@ -3115,8 +3130,12 @@
             ],
             "forbid": [
               {
-                "pattern": "APB1ENR\\s*[^;]*(?:GPIOA|USART1)",
-                "message": "打开 APB2 上的 GPIOA、USART1 时钟。"
+                "pattern": "\\bRCC(?:_APB1PeriphClockCmd\\s*\\(|\\s*->\\s*APB1ENR\\s*\\|?=)",
+                "message": "GPIO_Config() 只开 APB2 上的 GPIOA 时钟。定时器时钟应在对应的定时器配置函数中开启。"
+              },
+              {
+                "pattern": "\\bRCC(?:_APB2PeriphClockCmd\\s*\\(|\\s*->\\s*APB2ENR\\s*\\|?=)[^;,]*(?:\\bRCC_APB2(?:Periph_USART1|ENR_USART1EN)\\b|\\b(?:16384|16388|16452|0[xX]0*40(?:00|04|44))[uUlL]*\\b|\\b1[uUlL]*\\s*<<\\s*14[uUlL]*\\b)",
+                "message": "GPIO_Config() 只开 GPIOA 时钟。USART1 时钟应在 USART1_Config() 中开启。"
               },
               {
                 "pattern": "\\bGPIOA\\b\\s*\\->\\s*\\bCRH\\b\\s*=\\s*0[xX]",
@@ -3130,14 +3149,22 @@
           },
           {
             "id": "reg-3",
-            "title": "第 3 步：USART1 配置",
-            "goal": "115200 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。",
-            "contextNote": "手写完整函数 void USART1_Config(void)。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void USART1_Config(void) { … }",
-            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。115200 bps，8-N-1，开启 USART1。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。写完记得闭合函数。",
+            "title": "第 3 步：USART1 时钟与配置",
+            "goal": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 115200 bps，8-N-1，使能串口。打开 RXNE 接收中断。",
+            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
+            "placeholder": "写完整函数 void USART1_Config(void) { /* 开 USART1 时钟，再配串口 */ … }",
+            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 115200 bps，8-N-1，使能串口。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x0271。复位默认就是 8-N-1。写完记得闭合函数。",
             "codeHint": {
-              "summary": "完整函数的写法如 void USART1_Config(void) { … }。按下方位图核对每个字段。",
+              "summary": "完整函数的写法如 void USART1_Config(void) { RCC->APB2ENR |= (1u << 14); … }。按下方位图核对每个字段。",
               "items": [
+                {
+                  "name": "RCC->APB2ENR",
+                  "bitDiagram": "RCC->APB2ENR\n位域  | bit14 USART1EN\n------+----------------------------\n写法  | 对应位写 1，其他位保持",
+                  "bits": "bit14 USART1EN",
+                  "value": "对应位写 1，其他位保持",
+                  "role": "在 USART1_Config() 中打开 APB2 上的 USART1 时钟，再配置波特率。",
+                  "usage": "RCC->APB2ENR |= (1u << 14);"
+                },
                 {
                   "name": "USART1->BRR",
                   "bitDiagram": "USART1->BRR\n位域  | [15:4] 整数 | [3:0] 小数\n------+----------------------------\n写法  | 0x27 | 0x1",
@@ -3156,8 +3183,8 @@
                 }
               ]
             },
-            "referenceCode": "void USART1_Config(void)\n{\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}",
-            "passExplain": "先约定通信格式，再让串口在每个字节到达时向内核发请求。",
+            "referenceCode": "void USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*115200)=39.0625 -> Mantissa=39=0x27, Fraction=0.0625*16=1 -> 0x0271 */\n    USART1->BRR = 0x0271;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}",
+            "passExplain": "USART1 时钟已开启，波特率和收发格式已设好。开启 RXNE 中断后，每收到一个字节，串口就能向内核发出请求。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -3165,6 +3192,13 @@
                   "^(?:static\\s+)?(?:inline\\s+)?void\\s+[A-Za-z_]\\w*\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})*\\})*\\})*\\}\\s*$"
                 ],
                 "failHint": "写出 void USART1_Config(void) 和配对的 { }，函数名可改，函数头后不要加分号。"
+              },
+              {
+                "label": "在 USART1_Config() 中开启 APB2 的 USART1 时钟（bit14）",
+                "anyOf": [
+                  "\\bvoid\\s+(?!(?:GPIO|TIM[23])_Config\\b)\\w+\\s*\\(\\s*(?:void\\s*)?\\)\\s*\\{(?:[^{}]|\\{[^{}]*\\})*?\\bRCC\\b\\s*\\->\\s*\\bAPB2ENR\\b\\s*\\|=\\s*(?:[^;,&~]*\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:16384|0[xX]0*4000)[uU]?[lL]?\\b|\\bRCC_APB2ENR_USART1EN\\b|\\bRCC_APB2Periph_USART1\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:14|0[xX]0*[Ee])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:16388|0[xX]0*4004)[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;,])[^;&]*;(?=[^{}]*\\bBRR\\b)"
+                ],
+                "failHint": "在 USART1_Config() 内先用 RCC->APB2ENR 开启 USART1 时钟（APB2 bit14），再设置波特率。"
               },
               {
                 "label": "将 BRR 设为 0x271",
@@ -3206,6 +3240,10 @@
               {
                 "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
                 "message": "本题轮询 TXE 发送，不开启发送空中断。"
+              },
+              {
+                "pattern": "APB1ENR\\s*[^;]*USART1",
+                "message": "USART1 挂在 APB2 上。请在 USART1_Config() 中使用 RCC->APB2ENR 开时钟。"
               }
             ]
           },
