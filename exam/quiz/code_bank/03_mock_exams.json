@@ -4305,9 +4305,9 @@
       "使用 STM32F103VET6 启动文件和设备头文件，SystemInit() 已配置系统时钟。固件库路线需链接对应标准外设库模块。",
       "PA9（TX）→ 对端 RX，PA10（RX）← 对端 TX，两端共地。使用匹配的逻辑电平，串口参数两端一致。"
     ],
-    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。USART1 默认 PA9 发、PA10 收，9600 bps，8 位数据、无校验、1 位停止位。PE0 配为 50 MHz 推挽输出，初始灭。USART1 通过接收中断取数，收到字符 '1' 点亮 PE0，收到 '0' 熄灭，其他字符保持灯状态。每个字符都要等 TXE 后原样发回。",
+    "problem": "在 STM32F103VET6 上用 C 语言编程。SYSCLK = PCLK2 = 72 MHz。LED 均为低电平点亮，高电平熄灭。USART1 默认 PA9 发、PA10 收，9600 bps，8 位数据、无校验、1 位停止位。PE0 配为 50 MHz 推挽输出，初始灭。开启 USART1 的 RXNE 接收中断和 TC 发送完成中断，初始化时先清一次 TC 标志。在 RXNE 分支读出命令，收到 '1' 时拉低 PE0 点灯，收到 '0' 时拉高 PE0 灭灯，其他字符保持灯态。处理后直接原样回显每个字符。在 TC 分支清除发送完成中断挂起位。",
     "flowPrompt": "请按本题从文件头到最后一个函数的手写顺序，排列下列模块。",
-    "flowHint": "先开 GPIOA 和 GPIOE 时钟，配好串口引脚并让 PE0 灭灯。再开 USART1 时钟，设置收发参数和接收中断。想想哪些字符会改灯，哪些需要回显。",
+    "flowHint": "先开 GPIOA 和 GPIOE 时钟，配好串口引脚并让 PE0 灭灯。再开 USART1 时钟，配置收发格式和两种中断，最后由 NVIC 放行。RXNE 负责接收并立即回送，TC 负责在发送完成后清除挂起位。",
     "flowSteps": [
       {
         "id": "s1",
@@ -4331,19 +4331,19 @@
         "id": "s4",
         "title": "开启 USART1 时钟，配置并使能串口（9600 bps，8-N-1）",
         "detail": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 9600 bps、8 位数据、无校验、1 位停止位，使能发送和接收，再开启 USART1。",
-        "whyOrder": "引脚已就绪。先让串口按与电脑一致的格式收发，再指定收到字节时怎样通知 CPU。"
+        "whyOrder": "引脚就绪后，先让串口按约定的格式收发，再指定哪两种事件可以通知 CPU。"
       },
       {
         "id": "s5",
-        "title": "开启 USART1 的 RXNE 接收中断",
-        "detail": "置位 RXNEIE。收到一个字节后，硬件将 RXNE 置 1，表示数据寄存器 DR 中有未读数据，USART1 可发出中断请求。",
-        "whyOrder": "收发参数已经确定。这里先让串口能发出接收请求，再由 NVIC 放行。寄存器写法可将 RXNEIE 和收发使能位一起写入。"
+        "title": "开启 USART1 的 RXNE 与 TC 中断，并先清一次 TC 标志",
+        "detail": "置位 RXNEIE 和 TCIE，允许串口在收到数据和发送完成时分别请求中断。清掉初始 TC，避免还没发送就触发发送完成中断。",
+        "whyOrder": "在 NVIC 放行前，先选好串口中断源并清除初始标志。寄存器写法可将两个中断使能位和收发使能位一起写入 CR1。"
       },
       {
         "id": "s6",
         "title": "配置 NVIC 并使能 USART1_IRQn",
         "detail": "在 NVIC_Config() 中使能 USART1_IRQn（IRQ37）。",
-        "whyOrder": "USART1 已允许 RXNE 产生中断请求。再让 NVIC 把请求交给 CPU，main() 要调用的初始化函数就齐了。"
+        "whyOrder": "RXNE 和 TC 共用 USART1_IRQn。放行这一个通道后，两种请求都能让 CPU 进入同一个中断服务函数。"
       },
       {
         "id": "s7",
@@ -4353,15 +4353,15 @@
       },
       {
         "id": "s8",
-        "title": "在 USART1_IRQHandler() 中读命令控制 PE0",
-        "detail": "进入 USART1_IRQHandler() 后检查 RXNE，置位就读 DR，保留原字符 ch。收到 '1' 拉低 PE0 点亮，收到 '0' 拉高熄灭，其他字符不改灯态。",
-        "whyOrder": "中断到达后先确认并取出新字符，才能决定是否改变 PE0。处理完命令仍要保留 ch，供下一步原样回显。"
+        "title": "在 USART1_IRQHandler() 的 RXNE 分支读命令、控制 PE0 并直接回显",
+        "detail": "进入 USART1_IRQHandler() 后检查 RXNE，置位就读 DR，保留原字符 ch。收到 '1' 拉低 PE0 点亮，收到 '0' 拉高熄灭，其他字符不改灯态。在两个字符判断之后直接把 ch 写回 DR。",
+        "whyOrder": "先判断命令，再统一回显。这样即使收到不改变灯态的字符，也能把原字符发回去。"
       },
       {
         "id": "s9",
-        "title": "等待 TXE，原样回显字符",
-        "detail": "仍在中断函数中，等 TXE = 1 表示发送数据寄存器空，再将原字符 ch 写回 DR 发给上位机，包括 '1'、'0' 以外的字符。",
-        "whyOrder": "命令判断已经完成。把发送放在条件分支之后，才能让所有字符都得到回显，且不会把灯的电平当成回复。"
+        "title": "在 TC 分支清除发送完成中断挂起位",
+        "detail": "用另一个独立的 if 检查 TC。最后一个停止位发完后，TC 置 1。清除挂起位，避免重复进入中断。",
+        "whyOrder": "写入 DR 时只交出了待发字节。稍后发送完成时，即使没有新字节到达，也要能单独处理 TC。"
       }
     ],
     "modes": {
@@ -4370,10 +4370,10 @@
         "summary": "用标准外设库填写结构体并调用初始化函数。按字符控制一盏灯，收到什么就回送什么。",
         "overviewTips": "本路线共 5 步。头文件与 GPIO 初始化 → USART1 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, ch);\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    GPIO_InitTypeDef gpio;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOE, ENABLE);\n\n    gpio.GPIO_Pin = GPIO_Pin_0;\n    gpio.GPIO_Mode = GPIO_Mode_Out_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOE, &gpio);\n\n    GPIO_SetBits(GPIOE, GPIO_Pin_0);\n\n    gpio.GPIO_Pin = GPIO_Pin_9;\n    gpio.GPIO_Mode = GPIO_Mode_AF_PP;\n    gpio.GPIO_Speed = GPIO_Speed_50MHz;\n    GPIO_Init(GPIOA, &gpio);\n\n    gpio.GPIO_Pin = GPIO_Pin_10;\n    gpio.GPIO_Mode = GPIO_Mode_IN_FLOATING;\n    GPIO_Init(GPIOA, &gpio);\n}\n\nvoid USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n    USART_ITConfig(USART1, USART_IT_TC, ENABLE);\n    USART_ClearITPendingBit(USART1, USART_IT_TC);\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC_InitTypeDef nvic;\n\n    NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);\n    nvic.NVIC_IRQChannel = USART1_IRQn;\n    nvic.NVIC_IRQChannelPreemptionPriority = 1;\n    nvic.NVIC_IRQChannelSubPriority = 0;\n    nvic.NVIC_IRQChannelCmd = ENABLE;\n    NVIC_Init(&nvic);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    uint8_t ch;\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        USART_SendData(USART1, ch);\n    }\n    if (USART_GetITStatus(USART1, USART_IT_TC) != RESET) {\n        USART_ClearITPendingBit(USART1, USART_IT_TC);\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
-          "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
+          "RXNE 和 TC 要分别用两个独立的 if 判断。读 DR 清 RXNE，发送完成后还要清 TC。",
           "结构体填完还要调用初始化函数，改局部变量不会自动改引脚。"
         ],
         "steps": [
@@ -4555,12 +4555,12 @@
           {
             "id": "std-2",
             "title": "第 2 步：USART1 时钟与配置",
-            "goal": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 9600 bps，8-N-1，使能串口。打开 RXNE 接收中断。",
-            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void USART1_Config(void) { USART_InitTypeDef usart; /* 开 USART1 时钟，再配串口 */ … }",
-            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 9600 bps，8-N-1，使能串口。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x1D4C。复位默认就是 8-N-1。写完记得闭合函数。",
+            "goal": "在 USART1_Config() 中开启 APB2 上的 USART1 时钟，配置 9600 bps、8-N-1 并使能收发。开启 RXNE 和 TC 中断，清一次初始 TC。",
+            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再配置串口。两个中断源都在这里开启，下一步再配置共用的 NVIC 通道。函数名可改，调用时要一致。",
+            "placeholder": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n    /* 开 USART1 时钟，配置收发，开启 RXNE 和 TC 中断，清初始 TC */\n}",
+            "guideHint": "【思路引导】先开 USART1 时钟，填好结构体后调用 USART_Init 和 USART_Cmd。分别调用 USART_ITConfig 开启 RXNE、TC，再清一次初始 TC，避免误触发。",
             "codeHint": {
-              "summary": "完整函数的写法如 void USART1_Config(void) { USART_InitTypeDef usart; RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE); … }。在函数内声明结构体，变量名可以换，填好字段后再提交。",
+              "summary": "在 USART1_Config() 中先配置收发，再分别使能两个中断源。清初始 TC 和开启 TC 中断的先后顺序均可。",
               "items": [
                 {
                   "name": "RCC_APB2PeriphClockCmd",
@@ -4583,13 +4583,19 @@
                 {
                   "name": "USART_ITConfig",
                   "signature": "void USART_ITConfig(USART_TypeDef *USARTx, uint16_t USART_IT, FunctionalState NewState)",
-                  "role": "收到一个字节就提出请求。",
-                  "usage": "USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);"
+                  "role": "允许收到字节和发送完成这两种事件分别请求中断。",
+                  "usage": "USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\nUSART_ITConfig(USART1, USART_IT_TC, ENABLE);"
+                },
+                {
+                  "name": "USART_ClearITPendingBit",
+                  "signature": "void USART_ClearITPendingBit(USART_TypeDef *USARTx, uint16_t USART_IT)",
+                  "role": "清掉初始 TC，避免还没发送就触发发送完成中断。",
+                  "usage": "USART_ClearITPendingBit(USART1, USART_IT_TC);"
                 }
               ]
             },
-            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n}",
-            "passExplain": "USART1 时钟已开启，波特率和收发格式已设好。开启 RXNE 中断后，每收到一个字节，串口就能向内核发出请求。",
+            "referenceCode": "void USART1_Config(void)\n{\n    USART_InitTypeDef usart;\n\n    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);\n\n    usart.USART_BaudRate = 9600;\n    usart.USART_WordLength = USART_WordLength_8b;\n    usart.USART_StopBits = USART_StopBits_1;\n    usart.USART_Parity = USART_Parity_No;\n    usart.USART_HardwareFlowControl = USART_HardwareFlowControl_None;\n    usart.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;\n    USART_Init(USART1, &usart);\n    USART_Cmd(USART1, ENABLE);\n    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);\n    USART_ITConfig(USART1, USART_IT_TC, ENABLE);\n    USART_ClearITPendingBit(USART1, USART_IT_TC);\n}",
+            "passExplain": "USART1 已按 9600 bps、8-N-1 配好。初始 TC 已清除，收到数据或发送完成都可以请求中断，接下来由 NVIC 放行。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -4674,12 +4680,26 @@
                   "\\bUSART_ITConfig\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_IT_RXNE\\b\\s*,\\s*\\bENABLE\\b\\s*\\)\\s*;"
                 ],
                 "failHint": "再检查一下，允许接收非空中断。"
+              },
+              {
+                "label": "开启 TC 发送完成中断",
+                "anyOf": [
+                  "\\bUSART_ITConfig\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_IT_TC\\b\\s*,\\s*\\bENABLE\\b\\s*\\)\\s*;"
+                ],
+                "failHint": "再调用一次 USART_ITConfig，选择 USART_IT_TC 并传入 ENABLE。"
+              },
+              {
+                "label": "初始化时清一次 TC 标志",
+                "anyOf": [
+                  "\\bUSART_ClearITPendingBit\\s*\\(\\s*USART1\\s*,\\s*USART_IT_TC\\s*\\)\\s*;"
+                ],
+                "failHint": "在 USART1_Config() 内清一次初始 TC，可写 USART_ClearITPendingBit(USART1, USART_IT_TC);"
               }
             ],
             "forbid": [
               {
                 "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
-                "message": "本题轮询 TXE 发送，不开启发送空中断。"
+                "message": "本题只开启接收非空和发送完成中断，请检查是否误开了发送寄存器空中断。"
               },
               {
                 "pattern": "RCC_APB1PeriphClockCmd\\s*\\([^;]*USART1",
@@ -4833,12 +4853,12 @@
           {
             "id": "std-5",
             "title": "第 5 步：USART1 中断服务函数",
-            "goal": "判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
-            "contextNote": "在 main 结束后手写完整的 void USART1_IRQHandler(void)，不能嵌在 main 里。",
-            "placeholder": "写完整入口 void USART1_IRQHandler(void) { … }",
-            "guideHint": "【思路引导】完整写出 void USART1_IRQHandler(void)。RXNE 表示有新字节，读一次 DR 就会取走它。收到的是字符，C 代码里用 '1' 和 '0' 比较。分支只决定灯的动作，把回送放在分支外，其他字符也能收到回音。",
+            "goal": "在 RXNE 分支读命令、控制 PE0 并直接回显，在独立的 TC 分支清除发送完成中断挂起位。",
+            "contextNote": "在 main() 结束后独立定义 void USART1_IRQHandler(void)。两种中断共用这个入口，分别判断 RXNE 和 TC。",
+            "placeholder": "void USART1_IRQHandler(void)\n{\n    /* RXNE 分支：读命令、控制 PE0 并直接回显 */\n    /* TC 分支：清除发送完成中断挂起位 */\n}",
+            "guideHint": "【思路引导】在 USART1_IRQHandler() 的 RXNE 分支读出 ch。用字符 '1' 和 '0' 判断是否要改变 PE0。把发送写在这两个判断之后、RXNE 分支之内，让其他字符也能原样回显。发送完成时可能没有新数据，所以要另写一个独立的 if 判断并清除 TC。",
             "codeHint": {
-              "summary": "按向量表逐字写完整函数 void USART1_IRQHandler(void) { if (…) { … } }。判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
+              "summary": "在 USART1_IRQHandler() 内写两个独立的 if。第一个判断 RXNE，读命令、控制 PE0 并直接回显。第二个判断 TC 并清除挂起位。",
               "items": [
                 {
                   "name": "USART_GetITStatus",
@@ -4850,7 +4870,7 @@
                   "name": "USART_ReceiveData",
                   "signature": "uint16_t USART_ReceiveData(USART_TypeDef *USARTx)",
                   "role": "读出数据，同时清掉 RXNE。",
-                  "usage": "USART_ReceiveData(USART1)"
+                  "usage": "ch = (uint8_t)USART_ReceiveData(USART1);"
                 },
                 {
                   "name": "GPIO_ResetBits",
@@ -4865,21 +4885,27 @@
                   "usage": "GPIO_SetBits(GPIOE, GPIO_Pin_0);"
                 },
                 {
-                  "name": "USART_GetFlagStatus",
-                  "signature": "FlagStatus USART_GetFlagStatus(USART_TypeDef *USARTx, uint16_t USART_FLAG)",
-                  "role": "TXE 置位说明可以再写一个字节。",
-                  "usage": "while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }"
-                },
-                {
                   "name": "USART_SendData",
                   "signature": "void USART_SendData(USART_TypeDef *USARTx, uint16_t Data)",
-                  "role": "把当前字节交给发送器。",
+                  "role": "放在灯控判断之后，让所有字符都能原样回显。",
                   "usage": "USART_SendData(USART1, ch);"
+                },
+                {
+                  "name": "USART_GetITStatus",
+                  "signature": "ITStatus USART_GetITStatus(USART_TypeDef *USARTx, uint16_t USART_IT)",
+                  "role": "检查本次中断是否由发送完成引起。",
+                  "usage": "USART_GetITStatus(USART1, USART_IT_TC) != RESET"
+                },
+                {
+                  "name": "USART_ClearITPendingBit",
+                  "signature": "void USART_ClearITPendingBit(USART_TypeDef *USARTx, uint16_t USART_IT)",
+                  "role": "最后一个停止位发完后，TC 置 1。清除挂起位，避免重复进入中断。",
+                  "usage": "USART_ClearITPendingBit(USART1, USART_IT_TC);"
                 }
               ]
             },
-            "referenceCode": "void USART1_IRQHandler(void)\n{\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        uint8_t ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        while (USART_GetFlagStatus(USART1, USART_FLAG_TXE) == RESET) { }\n        USART_SendData(USART1, ch);\n    }\n}",
-            "passExplain": "依次发送 1、X、0，电脑收到 1、X、0，灯依次亮、保持亮、灭。",
+            "referenceCode": "void USART1_IRQHandler(void)\n{\n    uint8_t ch;\n    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {\n        ch = (uint8_t)USART_ReceiveData(USART1);\n        if (ch == '1') {\n            GPIO_ResetBits(GPIOE, GPIO_Pin_0);\n        } else if (ch == '0') {\n            GPIO_SetBits(GPIOE, GPIO_Pin_0);\n        }\n        USART_SendData(USART1, ch);\n    }\n    if (USART_GetITStatus(USART1, USART_IT_TC) != RESET) {\n        USART_ClearITPendingBit(USART1, USART_IT_TC);\n    }\n}",
+            "passExplain": "依次发送 1、X、0，电脑收到 1、X、0，灯依次亮、保持亮、灭。读 DR 清除了 RXNE，写 DR 启动发送。串口发完最后一个停止位后，TC 分支再清除挂起位。",
             "checks": [
               {
                 "label": "完整定义 USART1_IRQHandler",
@@ -4896,11 +4922,11 @@
                 "failHint": "把每个入口写成独立的 void 函数，检查函数头和最外层大括号。"
               },
               {
-                "label": "先判断 RXNE，再读出数据",
+                "label": "在 RXNE 分支读出一个字节",
                 "anyOf": [
-                  "\\bif\\b\\s*\\(\\s*\\bUSART_GetITStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_IT_RXNE\\b\\s*\\)\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART_ReceiveData\\b\\s*\\(\\s*\\bUSART1\\b\\s*\\)\\s*;"
+                  "\\bif\\s*\\(\\s*(?:\\(\\s*)*USART_GetITStatus\\s*\\(\\s*USART1\\s*,\\s*USART_IT_RXNE\\s*\\)\\s*(?:\\)\\s*)*(?:(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?))\\s*(?:\\)\\s*)*)?\\)\\s*\\{[^{}]*?\\b([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*USART_ReceiveData\\s*\\(\\s*USART1\\s*\\)\\s*(?:\\)\\s*)*;\\s*"
                 ],
-                "failHint": "再检查一下，先判断 RXNE，再读出数据。"
+                "failHint": "先判断 RXNE，再在对应的大括号内读取 USART_ReceiveData(USART1)。"
               },
               {
                 "label": "字符 1 对应拉低 PE0",
@@ -4917,17 +4943,24 @@
                 "failHint": "再检查一下，字符 0 对应拉高 PE0。"
               },
               {
-                "label": "等待 TXE，原样回传收到的字符",
+                "label": "控制 PE0 后直接原样回显",
                 "anyOf": [
-                  "([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART_ReceiveData\\b\\s*\\(\\s*\\bUSART1\\b\\s*\\)\\s*;[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)|\\bUSART_GetFlagStatus\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*\\bUSART_FLAG_TXE\\b\\s*\\)\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART_SendData\\b\\s*\\(\\s*\\bUSART1\\b\\s*,\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*\\1\\s*\\)*\\s*\\)"
+                  "\\bif\\s*\\(\\s*(?:\\(\\s*)*USART_GetITStatus\\s*\\(\\s*USART1\\s*,\\s*USART_IT_RXNE\\s*\\)\\s*(?:\\)\\s*)*(?:(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?))\\s*(?:\\)\\s*)*)?\\)\\s*\\{[^{}]*?\\b([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*USART_ReceiveData\\s*\\(\\s*USART1\\s*\\)\\s*(?:\\)\\s*)*;\\s*(?:if\\s*\\(\\s*\\1\\s*==\\s*'[01]'\\s*\\)\\s*(?:\\{[^{}]*\\}|[^;{}]+;)\\s*(?:else\\s+)?){2}USART_SendData\\s*\\(\\s*USART1\\s*,\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*\\1\\s*(?:\\)\\s*)*\\)\\s*;"
                 ],
-                "failHint": "再检查一下，等待 TXE，原样回传收到的字符。"
+                "failHint": "在 RXNE 分支内判断 '1' 和 '0'，然后直接回显同一个变量。"
+              },
+              {
+                "label": "在独立的 TC 分支清除发送完成中断挂起位",
+                "anyOf": [
+                  "^[^{]*\\{(?:[^;{}]*;|[^;{}]*\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\s*\\bif\\s*\\(\\s*(?:\\(\\s*)*USART_GetITStatus\\s*\\(\\s*USART1\\s*,\\s*USART_IT_TC\\s*\\)\\s*(?:\\)\\s*)*(?:(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?))\\s*(?:\\)\\s*)*)?\\)\\s*(?:\\{\\s*)?\\bUSART_ClearITPendingBit\\s*\\(\\s*USART1\\s*,\\s*USART_IT_TC\\s*\\)\\s*;"
+                ],
+                "failHint": "另写一个 if 判断 USART_GetITStatus(USART1, USART_IT_TC) != RESET，在分支里执行 USART_ClearITPendingBit(USART1, USART_IT_TC);"
               }
             ],
             "forbid": [
               {
-                "pattern": "while\\s*\\([^;{]*(?:RXNE|0[xX]0*20\\b)",
-                "message": "由接收中断提醒你取数据，不能在中断里等下一个字节。"
+                "pattern": "\\bwhile\\s*\\(",
+                "message": "本题每收一个字节就直接回送。不要在中断里循环等待，发送完成后由 TC 中断通知。"
               }
             ]
           }
@@ -4938,10 +4971,10 @@
         "summary": "从时钟使能位开始，按位配置寄存器。按字符控制一盏灯，收到什么就回送什么。",
         "overviewTips": "本路线共 5 步。头文件与 GPIO 初始化 → USART1 时钟与配置 → NVIC 中断配置 → 主函数与 while (1) 主循环 → USART1 中断服务函数。",
         "fileTemplate": "/* __STEP_1__ */\n\n/* __STEP_2__ */\n\n/* __STEP_3__ */\n\n/* __STEP_4__ */\n\n/* __STEP_5__ */",
-        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
+        "fullReferenceCode": "#include \"stm32f10x.h\"\n\nvoid GPIO_Config(void)\n{\n    RCC->APB2ENR |= (1u << 2) | (1u << 6);\n\n    GPIOE->CRL &= ~0x0000000Fu;\n    GPIOE->CRL |= 0x00000003u;\n\n    GPIOE->BSRR = 0x0001u;\n\n    GPIOA->CRH &= ~0x000000F0u;\n    GPIOA->CRH |= 0x000000B0u;\n\n    GPIOA->CRH &= ~0x00000F00u;\n    GPIOA->CRH |= 0x00000400u;\n}\n\nvoid USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->SR &= ~0x0040u;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_TCIE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}\n\nvoid NVIC_Config(void)\n{\n    NVIC->ISER[1] = (1u << 5);\n}\n\nint main(void)\n{\n    GPIO_Config();\n    USART1_Config();\n    NVIC_Config();\n\n    while (1) { }\n}\n\nvoid USART1_IRQHandler(void)\n{\n    uint8_t ch;\n    if (USART1->SR & 0x0020u) {\n        ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        USART1->DR = ch;\n    }\n    if (USART1->SR & 0x0040u) {\n        USART1->SR &= ~0x0040u;\n    }\n}",
         "pitfalls": [
           "PA9 必须交给串口驱动，普通推挽只能跟随 GPIO 输出。",
-          "TXE 表示可写下一个字节，RXNE 表示有字节等待读取。",
+          "RXNE 和 TC 要分别用两个独立的 if 判断。读 DR 清 RXNE，发送完成后还要清 TC。",
           "只改选中的位。普通配置字段先清后写，状态标志要按各自的清除规则操作。"
         ],
         "steps": [
@@ -5118,12 +5151,12 @@
           {
             "id": "reg-2",
             "title": "第 2 步：USART1 时钟与配置",
-            "goal": "在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 9600 bps，8-N-1，使能串口。打开 RXNE 接收中断。",
-            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再写配置参数。可以自定函数名，后面调用时要同名。",
-            "placeholder": "写完整函数 void USART1_Config(void) { /* 开 USART1 时钟，再配串口 */ … }",
-            "guideHint": "【思路引导】写完整函数 void USART1_Config(void)。在 USART1_Config() 中先开启 APB2 上的 USART1 时钟，再设置 9600 bps，8-N-1，使能串口。打开 RXNE 接收中断。收发双方的节拍要对齐。先用 72 MHz 除以 16 倍波特率，再把整数放高 12 位、小数乘 16 放低 4 位，得到 0x1D4C。复位默认就是 8-N-1。写完记得闭合函数。",
+            "goal": "在 USART1_Config() 中开启 APB2 上的 USART1 时钟，配置 9600 bps、8-N-1 并使能收发。开启 RXNE 和 TC 中断，清一次初始 TC。",
+            "contextNote": "手写完整函数 void USART1_Config(void)。先开时钟，再配置串口。两个中断源都在这里开启，下一步再配置共用的 NVIC 通道。函数名可改，调用时要一致。",
+            "placeholder": "void USART1_Config(void)\n{\n    /* 开 USART1 时钟，配置收发，开启 RXNE 和 TC 中断，清初始 TC */\n}",
+            "guideHint": "【思路引导】开启 APB2 的 USART1 时钟。72 MHz ÷ (16 × 9600) = 468.75，BRR 高 12 位填 468，低 4 位填 12。复位默认是 8-N-1。给 SR 的 bit6 写 0 清 TC，给 CR1 的 bit6 写 1 开启 TC 中断，别漏了 RXNEIE 和收发使能位。",
             "codeHint": {
-              "summary": "完整函数的写法如 void USART1_Config(void) { RCC->APB2ENR |= (1u << 14); … }。按下方位图核对每个字段。",
+              "summary": "在 USART1_Config() 中先开时钟、写 BRR，再核对 SR 和 CR1。同样是 bit6，SR 记录发送状态，CR1 控制是否发出中断请求。",
               "items": [
                 {
                   "name": "RCC->APB2ENR",
@@ -5142,17 +5175,25 @@
                   "usage": "USART1->BRR = 0x1D4C;"
                 },
                 {
+                  "name": "USART1->SR",
+                  "bitDiagram": "USART1->SR\n位域  | bit6 TC\n------+----------------------------\n写法  | 写 0 清除 TC（掩码 0x0040）",
+                  "bits": "bit6 TC",
+                  "value": "写 0 清除 TC（掩码 0x0040）",
+                  "role": "清掉初始 TC，避免还没发送就触发发送完成中断。",
+                  "usage": "USART1->SR &= ~0x0040u;"
+                },
+                {
                   "name": "USART1->CR1",
-                  "bitDiagram": "USART1->CR1\n位域  | 13 UE | 5 RXNEIE | 3 TE | 2 RE\n------+----------------------------\n写法  | 各写 1，合计 0x202C",
-                  "bits": "13 UE | 5 RXNEIE | 3 TE | 2 RE",
-                  "value": "各写 1，合计 0x202C",
-                  "role": "UE 总开关，TE 发，RE 收。RXNEIE 允许收数中断。",
-                  "usage": "USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;"
+                  "bitDiagram": "USART1->CR1\n位域  | 13 UE | 6 TCIE | 5 RXNEIE | 3 TE | 2 RE\n------+----------------------------\n写法  | 各写 1，合计 0x206C",
+                  "bits": "13 UE | 6 TCIE | 5 RXNEIE | 3 TE | 2 RE",
+                  "value": "各写 1，合计 0x206C",
+                  "role": "UE 开串口，TE 开发送，RE 开接收。TCIE 允许发送完成中断，RXNEIE 允许接收非空中断。",
+                  "usage": "USART1->CR1 |= USART_CR1_UE | USART_CR1_TCIE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;"
                 }
               ]
             },
-            "referenceCode": "void USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}",
-            "passExplain": "USART1 时钟已开启，波特率和收发格式已设好。开启 RXNE 中断后，每收到一个字节，串口就能向内核发出请求。",
+            "referenceCode": "void USART1_Config(void)\n{\n    RCC->APB2ENR |= (1u << 14);\n\n    /* 72000000/(16*9600)=468.75 -> Mantissa=468=0x1D4, Fraction=0.75*16=12 -> 0x1D4C */\n    USART1->BRR = 0x1D4C;\n    USART1->SR &= ~0x0040u;\n    USART1->CR1 |= USART_CR1_UE | USART_CR1_TCIE | USART_CR1_RXNEIE | USART_CR1_TE | USART_CR1_RE;\n}",
+            "passExplain": "USART1 已按 9600 bps、8-N-1 配好。初始 TC 已清除，收到数据或发送完成都可以请求中断，接下来由 NVIC 放行。",
             "checks": [
               {
                 "label": "完整定义初始化函数",
@@ -5178,36 +5219,50 @@
               {
                 "label": "开启 UE",
                 "anyOf": [
-                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:8192|0[xX]0*2000)[uU]?[lL]?\\b|\\bUSART_CR1_UE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:13|0[xX]0*[Dd])[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                  "\\bUSART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*\\|\\s*)?(?:\\(\\s*)*(?:USART_CR1_UE|(?:8192|8300|8236|0[xX]0*20[0246][048Cc]|1[uU]?\\s*<<\\s*13)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?=[|;])"
                 ],
-                "failHint": "再检查一下，开启 UE。"
+                "failHint": "把 USART1->CR1 的 bit13（UE）置 1。"
+              },
+              {
+                "label": "开启 TCIE",
+                "anyOf": [
+                  "\\bUSART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*\\|\\s*)?(?:\\(\\s*)*(?:USART_CR1_TCIE|(?:64|8300|0[xX]0*(?:20)?[46][048Cc]|1[uU]?\\s*<<\\s*6)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?=[|;])"
+                ],
+                "failHint": "把 USART1->CR1 的 bit6（TCIE）置 1。"
               },
               {
                 "label": "开启 RXNEIE",
                 "anyOf": [
-                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|\\bUSART_CR1_RXNEIE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                  "\\bUSART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*\\|\\s*)?(?:\\(\\s*)*(?:USART_CR1_RXNEIE|(?:32|8300|8236|0[xX]0*(?:20)?[26][048Cc]|1[uU]?\\s*<<\\s*5)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?=[|;])"
                 ],
-                "failHint": "再检查一下，开启 RXNEIE。"
+                "failHint": "把 USART1->CR1 的 bit5（RXNEIE）置 1。"
               },
               {
                 "label": "开启 TE",
                 "anyOf": [
-                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:8|0[xX]0*8)[uU]?[lL]?\\b|\\bUSART_CR1_TE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:3|0[xX]0*3)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                  "\\bUSART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*\\|\\s*)?(?:\\(\\s*)*(?:USART_CR1_TE|(?:8|8300|8236|0[xX]0*(?:20)?[0246]?[8Cc]|1[uU]?\\s*<<\\s*3)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?=[|;])"
                 ],
-                "failHint": "再检查一下，开启 TE。"
+                "failHint": "把 USART1->CR1 的 bit3（TE）置 1。"
               },
               {
                 "label": "开启 RE",
                 "anyOf": [
-                  "USART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*?\\|\\s*)?\\(*\\s*(?:\\(*\\s*(?:(?:4|0[xX]0*4)[uU]?[lL]?\\b|\\bUSART_CR1_RE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:2|0[xX]0*2)[uU]?[lL]?\\b)\\s*\\)*|\\(*\\s*(?:(?:8236|0[xX]0*202[Cc])[uU]?[lL]?\\b)\\s*\\)*)\\s*\\)*(?=\\s*[|;])"
+                  "\\bUSART1\\s*->\\s*CR1\\s*\\|?=\\s*(?:[^;&~]*\\|\\s*)?(?:\\(\\s*)*(?:USART_CR1_RE|(?:4|8300|8236|0[xX]0*(?:20)?[0246]?[4Cc]|1[uU]?\\s*<<\\s*2)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?=[|;])"
                 ],
-                "failHint": "再检查一下，开启 RE。"
+                "failHint": "把 USART1->CR1 的 bit2（RE）置 1。"
+              },
+              {
+                "label": "初始化时清一次 TC 标志",
+                "anyOf": [
+                  "\\bUSART1\\s*->\\s*SR\\s*&?=\\s*(?:\\(\\s*)*(?:uint16_t\\s*\\)\\s*)?~\\s*(?:\\(\\s*)*(?:USART_SR_TC|(?:0[xX]0*40|64|1[uU]?\\s*<<\\s*6)[uU]?[lL]?)\\s*(?:\\)\\s*)*;"
+                ],
+                "failHint": "在 USART1_Config() 内清一次初始 TC，可写 USART1->SR &= ~0x0040u;"
               }
             ],
             "forbid": [
               {
                 "pattern": "USART_IT_TXE|USART_CR1_TXEIE",
-                "message": "本题轮询 TXE 发送，不开启发送空中断。"
+                "message": "本题只开启接收非空和发送完成中断，请检查是否误开了发送寄存器空中断。"
               },
               {
                 "pattern": "APB1ENR\\s*[^;]*USART1",
@@ -5319,12 +5374,12 @@
           {
             "id": "reg-5",
             "title": "第 5 步：USART1 中断服务函数",
-            "goal": "判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
-            "contextNote": "在 main 结束后手写完整的 void USART1_IRQHandler(void)，不能嵌在 main 里。",
-            "placeholder": "写完整入口 void USART1_IRQHandler(void) { … }",
-            "guideHint": "【思路引导】完整写出 void USART1_IRQHandler(void)。RXNE 表示有新字节，读一次 DR 就会取走它。收到的是字符，C 代码里用 '1' 和 '0' 比较。分支只决定灯的动作，把回送放在分支外，其他字符也能收到回音。",
+            "goal": "在 RXNE 分支读命令、控制 PE0 并直接回显，在独立的 TC 分支清除发送完成中断挂起位。",
+            "contextNote": "在 main() 结束后独立定义 void USART1_IRQHandler(void)。两种中断共用这个入口，分别判断 RXNE 和 TC。",
+            "placeholder": "void USART1_IRQHandler(void)\n{\n    /* RXNE 分支：读命令、控制 PE0 并直接回显 */\n    /* TC 分支：清除发送完成中断挂起位 */\n}",
+            "guideHint": "【思路引导】在 USART1_IRQHandler() 的 RXNE 分支读出 ch。用字符 '1' 和 '0' 判断是否要改变 PE0。把发送写在这两个判断之后、RXNE 分支之内，让其他字符也能原样回显。发送完成时可能没有新数据，所以要另写一个独立的 if 判断并清除 TC。",
             "codeHint": {
-              "summary": "按向量表逐字写完整函数 void USART1_IRQHandler(void) { if (…) { … } }。判断 RXNE 后读取 DR。按字符决定是否改变 PE0。先查 TXE。送出刚才收到的原字符。",
+              "summary": "在 USART1_IRQHandler() 内写两个独立的 if。第一个判断 RXNE，读命令、控制 PE0 并直接回显。第二个判断 TC 并清除挂起位。",
               "items": [
                 {
                   "name": "USART1->SR",
@@ -5348,28 +5403,36 @@
                   "bits": "bit0",
                   "value": "BRR 写 1 亮，BSRR 写 1 灭",
                   "role": "只改变 PE0。",
-                  "usage": "GPIOE->BRR = 0x0001u;"
-                },
-                {
-                  "name": "USART1->SR",
-                  "bitDiagram": "USART1->SR\n位域  | bit7 TXE\n------+----------------------------\n写法  | 0 继续等，1 可写",
-                  "bits": "bit7 TXE",
-                  "value": "0 继续等，1 可写",
-                  "role": "发送数据寄存器空了再填。",
-                  "usage": "while ((USART1->SR & 0x0080u) == 0) { }"
+                  "usage": "if (ch == '1') GPIOE->BRR = 0x0001u;\nelse if (ch == '0') GPIOE->BSRR = 0x0001u;"
                 },
                 {
                   "name": "USART1->DR",
                   "bitDiagram": "USART1->DR\n位域  | [7:0]\n------+----------------------------\n写法  | 写 1 字节",
                   "bits": "[7:0]",
                   "value": "写 1 字节",
-                  "role": "写入后由 PA9 发出。",
+                  "role": "放在灯控判断之后，让所有字符都能原样回显。",
                   "usage": "USART1->DR = ch;"
+                },
+                {
+                  "name": "USART1->SR",
+                  "bitDiagram": "USART1->SR\n位域  | bit6 TC\n------+----------------------------\n写法  | 1 表示发送完成",
+                  "bits": "bit6 TC",
+                  "value": "1 表示发送完成",
+                  "role": "单独检查最后一个停止位是否已经发完。",
+                  "usage": "USART1->SR & 0x0040u"
+                },
+                {
+                  "name": "USART1->SR",
+                  "bitDiagram": "USART1->SR\n位域  | bit6 TC\n------+----------------------------\n写法  | 写 0 清除 TC（掩码 0x0040）",
+                  "bits": "bit6 TC",
+                  "value": "写 0 清除 TC（掩码 0x0040）",
+                  "role": "最后一个停止位发完后，TC 置 1。清除挂起位，避免重复进入中断。",
+                  "usage": "USART1->SR &= ~0x0040u;"
                 }
               ]
             },
-            "referenceCode": "void USART1_IRQHandler(void)\n{\n    if (USART1->SR & 0x0020u) {\n        uint8_t ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        while ((USART1->SR & 0x0080u) == 0) { }\n        USART1->DR = ch;\n    }\n}",
-            "passExplain": "依次发送 1、X、0，电脑收到 1、X、0，灯依次亮、保持亮、灭。",
+            "referenceCode": "void USART1_IRQHandler(void)\n{\n    uint8_t ch;\n    if (USART1->SR & 0x0020u) {\n        ch = (uint8_t)USART1->DR;\n        if (ch == '1') {\n            GPIOE->BRR = 0x0001u;\n        } else if (ch == '0') {\n            GPIOE->BSRR = 0x0001u;\n        }\n        USART1->DR = ch;\n    }\n    if (USART1->SR & 0x0040u) {\n        USART1->SR &= ~0x0040u;\n    }\n}",
+            "passExplain": "依次发送 1、X、0，电脑收到 1、X、0，灯依次亮、保持亮、灭。读 DR 清除了 RXNE，写 DR 启动发送。串口发完最后一个停止位后，TC 分支再清除挂起位。",
             "checks": [
               {
                 "label": "完整定义 USART1_IRQHandler",
@@ -5386,11 +5449,11 @@
                 "failHint": "把每个入口写成独立的 void 函数，检查函数头和最外层大括号。"
               },
               {
-                "label": "先判断 RXNE，再读出数据",
+                "label": "在 RXNE 分支读出一个字节",
                 "anyOf": [
-                  "\\bif\\b\\s*\\(\\s*\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:32|0[xX]0*20)[uU]?[lL]?\\b|\\bUSART_SR_RXNE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:5|0[xX]0*5)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*(?:\\s*(?:!=\\s*(?:RESET|0[uU]?)|==\\s*(?:SET|1[uU]?)))?\\s*\\)[\\s\\S]*?[A-Za-z_]\\w*\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*;"
+                  "\\bif\\s*\\(\\s*(?:\\(\\s*)*USART1\\s*->\\s*SR\\s*&\\s*(?:\\(\\s*)*(?:USART_SR_RXNE|(?:0[xX]0*20|32|1[uU]?\\s*<<\\s*5)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?:!=\\s*(?:0[uU]?|RESET)\\s*(?:\\)\\s*)*)?\\)\\s*\\{[^{}]*?\\b([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*USART1\\s*->\\s*DR\\s*(?:\\)\\s*)*;\\s*"
                 ],
-                "failHint": "再检查一下，先判断 RXNE，再读出数据。"
+                "failHint": "先判断 RXNE，再在对应的大括号内读取 USART1->DR。"
               },
               {
                 "label": "字符 1 对应拉低 PE0",
@@ -5407,17 +5470,24 @@
                 "failHint": "再检查一下，字符 0 对应拉高 PE0。"
               },
               {
-                "label": "等待 TXE，原样回传收到的字符",
+                "label": "控制 PE0 后直接原样回显",
                 "anyOf": [
-                  "([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\s*\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*;[\\s\\S]*?\\bwhile\\b\\s*\\(\\s*(?:\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*==\\s*(?:(?:0|0[xX]0*0)[uU]?[lL]?\\b|\\bRESET\\b)|!\\s*\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*|\\(*\\s*\\bUSART1\\b\\s*\\->\\s*\\bSR\\b\\s*\\&\\s*\\(*\\s*(?:(?:128|0[xX]0*80)[uU]?[lL]?\\b|\\bUSART_SR_TXE\\b|(?:1|0[xX]0*1)[uU]?[lL]?\\b\\s*<<\\s*(?:7|0[xX]0*7)[uU]?[lL]?\\b)\\s*\\)*\\s*\\)*\\s*!=\\s*\\bSET\\b)\\s*\\)[\\s\\S]*?\\bUSART1\\b\\s*\\->\\s*\\bDR\\b\\s*=\\s*(?:\\(\\s*uint8_t\\s*\\)\\s*)?\\(*\\s*\\1\\s*\\)*\\s*;"
+                  "\\bif\\s*\\(\\s*(?:\\(\\s*)*USART1\\s*->\\s*SR\\s*&\\s*(?:\\(\\s*)*(?:USART_SR_RXNE|(?:0[xX]0*20|32|1[uU]?\\s*<<\\s*5)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?:!=\\s*(?:0[uU]?|RESET)\\s*(?:\\)\\s*)*)?\\)\\s*\\{[^{}]*?\\b([A-Za-z_]\\w*)\\s*=\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*USART1\\s*->\\s*DR\\s*(?:\\)\\s*)*;\\s*(?:if\\s*\\(\\s*\\1\\s*==\\s*'[01]'\\s*\\)\\s*(?:\\{[^{}]*\\}|[^;{}]+;)\\s*(?:else\\s+)?){2}USART1\\s*->\\s*DR\\s*=\\s*(?:\\(\\s*)*(?:\\(\\s*uint8_t\\s*\\)\\s*)?(?:\\(\\s*)*\\1\\s*(?:\\)\\s*)*;"
                 ],
-                "failHint": "再检查一下，等待 TXE，原样回传收到的字符。"
+                "failHint": "在 RXNE 分支内判断 '1' 和 '0'，然后直接回显同一个变量。"
+              },
+              {
+                "label": "在独立的 TC 分支清除发送完成中断挂起位",
+                "anyOf": [
+                  "^[^{]*\\{(?:[^;{}]*;|[^;{}]*\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\s*\\bif\\s*\\(\\s*(?:\\(\\s*)*USART1\\s*->\\s*SR\\s*&\\s*(?:\\(\\s*)*(?:USART_SR_TC|(?:0[xX]0*40|64|1[uU]?\\s*<<\\s*6)[uU]?[lL]?)\\s*(?:\\)\\s*)*(?:!=\\s*(?:0[uU]?|RESET)\\s*(?:\\)\\s*)*)?\\)\\s*(?:\\{\\s*)?\\bUSART1\\s*->\\s*SR\\s*&?=\\s*(?:\\(\\s*)*(?:uint16_t\\s*\\)\\s*)?~\\s*(?:\\(\\s*)*(?:USART_SR_TC|(?:0[xX]0*40|64|1[uU]?\\s*<<\\s*6)[uU]?[lL]?)\\s*(?:\\)\\s*)*;"
+                ],
+                "failHint": "另写一个 if 判断 USART1->SR & 0x0040u，在分支里执行 USART1->SR &= ~0x0040u;"
               }
             ],
             "forbid": [
               {
-                "pattern": "while\\s*\\([^;{]*(?:RXNE|0[xX]0*20\\b)",
-                "message": "由接收中断提醒你取数据，不能在中断里等下一个字节。"
+                "pattern": "\\bwhile\\s*\\(",
+                "message": "本题每收一个字节就直接回送。不要在中断里循环等待，发送完成后由 TC 中断通知。"
               }
             ]
           }
